@@ -14,7 +14,21 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: node --check static/app.js
       - run: docker compose config -q
-      - run: docker compose up --build -d --wait
-      - run: python scripts/check_boot.py
+      - name: Cold start with the judging command
+        shell: bash
+        run: |
+          docker compose up > "$RUNNER_TEMP/bolsalon-compose.log" 2>&1 &
+          compose_pid=$!
+          trap 'cat "$RUNNER_TEMP/bolsalon-compose.log"' EXIT
+          for ((attempt=0; attempt<150; attempt++)); do
+            kill -0 "$compose_pid" || exit 1
+            if curl --fail --silent --max-time 2 http://127.0.0.1:3000/health >/dev/null; then
+              python scripts/check_boot.py
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "BolSalon did not become ready" >&2
+          exit 1
       - if: always()
         run: docker compose down --volumes
