@@ -1,0 +1,17 @@
+services:
+  bolsalon:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:3000/health', timeout=2).status == 200"]
+      interval: 10s
+      timeout: 3s
+      retries: 5

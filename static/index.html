@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f9f4eb">
+<title>BolSalon | The voice-first salon desk</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#capture">Skip to voice intake</a>
+<header class="mast">
+  <div class="brand"><span aria-hidden="true" class="mark">ब</span><div><strong>BolSalon</strong><span>THE SALON DESK</span></div></div>
+  <span class="pill"><span aria-hidden="true"></span>Local prototype</span>
+</header>
+<main>
+<section class="hero">
+  <p class="eyebrow">01 / VOICE INTAKE</p>
+  <h1 lang="hi">बोलिए, हम<br>ड्राफ़्ट बनाएँगे<span>.</span></h1>
+  <p>Capture an appointment request in Hindi, check what you heard, and save a draft. <strong>Nothing gets booked or sent.</strong></p>
+</section>
+<div class="work">
+<section class="card capture" id="capture" aria-labelledby="voice-heading">
+  <p class="step">1&nbsp; / &nbsp;CAPTURE</p>
+  <h2 id="voice-heading">Speak, then check.</h2>
+  <p>Keep it short. Say the service, preferred day and time. Avoid names, numbers and addresses.</p>
+  <div class="actions">
+    <button type="button" class="primary record" id="record"><span aria-hidden="true">●</span> Record Hindi</button>
+    <label class="button quiet" for="audio-file">Use audio file</label>
+    <input type="file" accept="audio/*,.wav,.webm,.m4a" id="audio-file" class="visually-hidden">
+  </div>
+  <p class="help" id="audio-help">Up to 30 seconds. Audio is processed on this machine and not saved.</p>
+  <div class="sample-row">
+    <button type="button" id="sample-audio" class="link">Try a synthetic voice sample</button>
+    <button type="button" id="sample-text" class="link">Use sample text</button>
+  </div>
+  <label for="transcript">Review transcript</label>
+  <textarea id="transcript" rows="3" maxlength="2000" placeholder="बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम।"></textarea>
+  <p class="help">Correct any words that the recognizer missed or type instead.</p>
+  <button type="button" id="extract" class="quiet full">Extract preferred slot <span aria-hidden="true">→</span></button>
+  <p class="notice" role="status" aria-live="polite" id="status">Nothing recorded yet.</p>
+</section>
+<section class="card draft" aria-labelledby="draft-heading">
+  <p class="step">2&nbsp; / &nbsp;REVIEW</p>
+  <h2 id="draft-heading">Your request draft.</h2>
+  <p>Edit the fields before saving. A blank field means you still need to ask.</p>
+  <div class="fields">
+    <label for="service">Service <span lang="hi">सेवा</span></label><input id="service" maxlength="70" placeholder="Not provided">
+    <label for="day">Preferred day <span lang="hi">दिन</span></label><input id="day" maxlength="70" placeholder="Not provided">
+    <label for="time">Preferred time <span lang="hi">समय</span></label><input id="time" maxlength="70" placeholder="Not provided">
+  </div>
+  <p class="help" id="warnings">Drafts never check availability or confirm appointments.</p>
+  <div class="actions">
+    <button type="button" class="primary" id="save">Save reviewed draft</button>
+    <button type="button" class="quiet" id="clear">Clear</button>
+  </div>
+  <p class="notice" id="saved" role="status" aria-live="polite"></p>
+</section>
+</div>
+</main>
+<footer><span>BolSalon · Build for Bharat prototype</span><span>Local to this browser tab. No customer details needed.</span></footer>
+</body>
+</html>

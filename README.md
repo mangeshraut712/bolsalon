@@ -1,2 +1,29 @@
-# bolsalon
-Hindi voice-to-intake drafts for salon front desks. Wispr × Scaler Build for Bharat prototype.
+# BolSalon · The voice-first salon desk
+
+BolSalon is a Hindi-first prototype for an independent salon's front desk. Speak an appointment request, check an editable transcript, and save a draft. It does not check availability, book a slot, send messages, or collect customer contact details.
+
+## Run the prototype
+
+    docker compose up --build
+
+Open http://localhost:3000. No account, API key or .env is needed. On first build Docker downloads Python dependencies and the hash-pinned Vosk Hindi model; runtime speech processing is local. The app is intentionally bound to the host loopback interface and is not a public service.
+
+Click **Record Hindi**, speak, and stop. Audio-file upload is another voice input. The **synthetic voice sample** goes through the real recognizer; **sample text** is a clearly separate keyboard fallback. Check the transcript before clicking **Extract preferred slot**. Edit any field, then **Save reviewed draft**. This stores the draft in the current tab, not as a booking. Clear or refresh to discard it. Please do not enter names, phone numbers or addresses.
+
+## Scope
+
+- [Vosk's small Hindi model](https://alphacephei.com/vosk/models) handles local recognition. The deterministic parser supports a small service vocabulary, weekdays, times and common corrections. It leaves ambiguous fields blank and does not claim general code-switch or dialect accuracy.
+- The bundled synthetic fixture is not customer speech or evidence of contestant Wispr Flow usage. Recognition in noisy salons has not been measured.
+- Audio and transcript are not written to the server filesystem. There is no cloud transcription, permanent browser storage, or analytics. This is not a privacy certification.
+- Initial image build requires model and dependency downloads; runtime needs local CPU and browser permission. The user can edit or type if recognition fails. Microphones on non-local web origins generally require HTTPS.
+
+## Tests
+
+    python3 -m unittest discover -s tests -v
+    node --check static/app.js
+
+The CI workflow builds Compose, checks the landing and health endpoints, and posts the bundled WAV through the real recognition engine. The optional deck generator uses ReportLab and is not required by the app. The Vosk model is downloaded under its upstream Apache-2.0 license and is not checked into the repository.
+
+## Competition demo notes
+
+The bundled synthetic Hindi audio says “शुक्रवार शाम” (Friday evening). The local model recognizes the day and time but correctly leaves the service empty. The separate editable example, “बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम,” confirms the parser handles the last explicit correction. These are synthetic fixtures, not interviews, field accuracy, or evidence of Wispr Flow use.
