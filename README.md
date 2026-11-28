@@ -4,9 +4,9 @@ BolSalon is a Hindi-first prototype for an independent salon's front desk. Speak
 
 ## Run the prototype
 
-    docker compose up --build
+    docker compose up
 
-Open http://localhost:3000. No account, API key or .env is needed. On first build Docker downloads Python dependencies and the hash-pinned Vosk Hindi model; runtime speech processing is local. The app is intentionally bound to the host loopback interface and is not a public service.
+Run this from the repository root with Docker Compose running, then open http://localhost:3000. No account, API key, `.env`, or separate build command is needed. On first build Docker downloads Python dependencies and the hash-pinned Vosk Hindi model; runtime speech processing is local. The app is intentionally bound to the host loopback interface and is not a public service.
 
 Click **Record Hindi**, speak, and stop. Audio-file upload is another voice input. The **synthetic voice sample** goes through the real recognizer; **sample text** is a clearly separate keyboard fallback. Check the transcript before clicking **Extract preferred slot**. Edit any field, then **Save reviewed draft**. This stores the draft in the current tab, not as a booking. Clear or refresh to discard it. Please do not enter names, phone numbers or addresses.
 
@@ -22,7 +22,7 @@ Click **Record Hindi**, speak, and stop. Audio-file upload is another voice inpu
     python3 -m unittest discover -s tests -v
     node --check static/app.js
 
-The CI workflow builds Compose, checks the landing and health endpoints, and posts the bundled WAV through the real recognition engine. The optional deck generator uses ReportLab and is not required by the app. The Vosk model is downloaded under its upstream Apache-2.0 license and is not checked into the repository.
+The CI workflow starts a clean checkout with plain `docker compose up`, checks the landing and health endpoints, and posts the bundled WAV through the real recognition engine. The optional deck generator uses ReportLab and is not required by the app. The Vosk model is downloaded under its upstream Apache-2.0 license and is not checked into the repository.
 
 ## Competition demo notes
 
