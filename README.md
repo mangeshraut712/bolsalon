@@ -6,15 +6,17 @@ BolSalon is a Hindi-first prototype for an independent salon's front desk. Speak
 
     docker compose up
 
-Run this from the repository root with Docker Compose running, then open http://localhost:3000. No account, API key, `.env`, or separate build command is needed. On first build Docker downloads Python dependencies and the hash-pinned Vosk Hindi model; runtime speech processing is local. The app is intentionally bound to the host loopback interface and is not a public service.
+Run this from the repository root with Docker Compose running, then open http://localhost:3000. No account, API key, `.env`, or separate build command is needed. On first build Docker downloads Python dependencies and the hash-pinned Vosk Hindi model; runtime speech processing is local. The Docker app is intentionally bound to the host loopback interface and is not a public service.
 
 Click **Record Hindi**, speak, and stop. Audio-file upload is another voice input. The **synthetic voice sample** goes through the real recognizer; **sample text** is a clearly separate keyboard fallback. Check the transcript before clicking **Extract preferred slot**. Edit any field, then **Save reviewed draft**. This stores the draft in the current tab, not as a booking. Clear or refresh to discard it. Please do not enter names, phone numbers or addresses.
+
+The hosted competition demo processes submitted audio and text on Vercel. Use synthetic examples there. Its first voice request downloads the same hash-pinned Hindi model into temporary storage.
 
 ## Scope
 
 - [Vosk's small Hindi model](https://alphacephei.com/vosk/models) handles local recognition. The deterministic parser supports a small service vocabulary, weekdays, times and common corrections. It leaves ambiguous fields blank and does not claim general code-switch or dialect accuracy.
 - The bundled synthetic fixture is not customer speech or evidence of contestant Wispr Flow usage. Recognition in noisy salons has not been measured.
-- Audio and transcript are not written to the server filesystem. There is no cloud transcription, permanent browser storage, or analytics. This is not a privacy certification.
+- Audio and transcript are not written to the server filesystem. Docker runs without cloud transcription, permanent browser storage, or analytics. This is not a privacy certification.
 - Initial image build requires model and dependency downloads; runtime needs local CPU and browser permission. The user can edit or type if recognition fails. Microphones on non-local web origins generally require HTTPS.
 
 ## Tests

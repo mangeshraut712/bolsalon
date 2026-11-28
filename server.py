@@ -61,7 +61,7 @@ class LocalSpeech:
         pieces.append(json.loads(recognizer.FinalResult()).get("text", ""))
         return " ".join(part.strip() for part in pieces if part.strip())
 
-def make_server(host, port, speech):
+def make_handler(speech):
     audio_slot = threading.BoundedSemaphore(1)
 
     class Handler(BaseHTTPRequestHandler):
@@ -92,7 +92,7 @@ def make_server(host, port, speech):
         def do_GET(self):
             path = urlsplit(self.path).path
             if path == "/health":
-                self.send_json(200, {"ok": True, "mode": "local"})
+                self.send_json(200, {"ok": True, "mode": "hosted" if os.environ.get("VERCEL") else "local"})
                 return
             entry = PAGES.get(path)
             if entry and (STATIC / entry[0]).is_file():
@@ -148,7 +148,23 @@ def make_server(host, port, speech):
             except BadRequest as exc:
                 self.send_json(exc.status, {"error": str(exc)})
 
-    return ThreadingHTTPServer((host, port), Handler)
+    return Handler
+
+def make_server(host, port, speech):
+    return ThreadingHTTPServer((host, port), make_handler(speech))
+
+def hosted_recognize(pcm):
+    if not Path(hosted_speech.path).is_dir():
+        from scripts.fetch_model import install
+        install("https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip",
+                "7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48",
+                hosted_speech.path)
+    return hosted_speech(pcm)
+
+hosted_speech = LocalSpeech("/tmp/bolsalon-hindi-model")
+
+class handler(make_handler(hosted_recognize)):
+    """Vercel Python HTTP entry point."""
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "3000"))

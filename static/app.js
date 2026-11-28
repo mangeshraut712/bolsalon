@@ -65,7 +65,7 @@ function invalidateReview() {
 
 async function transcribe(blob, fromSample = false) {
   const version = invalidateReview();
-  announce("Turning your audio into text on this device…");
+  announce("Turning your audio into text on the BolSalon server…");
   try {
     const bytes = fromSample ? await blob.arrayBuffer() : await convert(blob);
     if (version !== inputVersion) return;
