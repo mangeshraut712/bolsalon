@@ -28,4 +28,8 @@ The CI workflow starts a clean checkout with plain `docker compose up`, checks t
 
 ## Competition demo notes
 
+1. Try the bundled Hindi audio to see the day and time extracted, then use the separate sample text to try a haircut request with a corrected day.
+2. Review the proposed service, day and time. Edit any field that needs correcting before selecting **Save reviewed draft**.
+3. **Saving a draft does not book an appointment.** It keeps the reviewed request in the current browser tab only. No slot is reserved and nothing is sent to the salon or customer.
+
 The bundled synthetic Hindi audio says “शुक्रवार शाम” (Friday evening). The local model recognizes the day and time but correctly leaves the service empty. The separate editable example, “बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम,” confirms the parser handles the last explicit correction. These are synthetic fixtures, not interviews, field accuracy, or evidence of Wispr Flow use.
