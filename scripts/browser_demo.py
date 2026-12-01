@@ -12,7 +12,7 @@ with sync_playwright() as p:
     faults = []
     page.on("pageerror", lambda err: faults.append(str(err)))
     page.goto(base, wait_until="networkidle")
-    expect(page.get_by_role("heading", name="Speak, then check.")).to_be_visible()
+    expect(page.get_by_role("heading", name="बोलिए")).to_be_visible()
     page.screenshot(path=art/"01-open.png")
     page.get_by_role("button", name="Try a synthetic voice sample").click()
     expect(page.locator("#transcript")).to_have_value("शुक्रवार शाम", timeout=20000)
