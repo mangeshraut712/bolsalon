@@ -49,6 +49,10 @@ class IntakeTest(unittest.TestCase):
         self.fields("फेशियल शुक्रवार सुबह नहीं, शनिवार शाम",
                     "फेशियल", "शनिवार", "शाम")
 
+    def test_negation_before_a_danda_still_withdraws_the_value(self):
+        self.fields("फेशियल शुक्रवार नहीं।", "फेशियल")
+        self.fields("फेशियल शुक्रवार सुबह नहीं।", "फेशियल")
+
     def test_retracted_relative_day_stays_unspecified(self):
         self.fields("Haircut Friday, not Friday, actually कल", "हेयरकट")
 

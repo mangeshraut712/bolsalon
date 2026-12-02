@@ -55,7 +55,8 @@ _BOOKING = _word(
     r"|स्लॉट\s+चाहिए|समय\s+चाहिए"
 )
 _PREFIX_NEGATIVE = re.compile(r"(?:^|[\s,;])(?:not|मत)\s*$")
-_POSTFIX_NEGATIVE = re.compile(r"^\s*(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u097f])")
+# Same word set as _word(): the danda (U+0964) ends a sentence, it is not part of the word
+_POSTFIX_NEGATIVE = re.compile(r"^\s*(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
