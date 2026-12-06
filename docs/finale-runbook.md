@@ -7,7 +7,7 @@ BolSalon turns a short Hindi appointment request into an editable intake draft f
 From a clean checkout with Docker running:
 
 ```sh
-docker compose up --build -d
+docker compose up --build --wait --wait-timeout 600
 python3 scripts/check_boot.py
 ```
 
