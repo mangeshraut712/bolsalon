@@ -4,8 +4,9 @@ import os
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
-base = os.getenv("BOLSALON_URL", "http://127.0.0.1:3041")
+base = os.getenv("BOLSALON_URL", "http://127.0.0.1:3000")
 art = root / "artifacts"
+art.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True, executable_path=os.getenv("BOLSALON_CHROMIUM"))
     page = browser.new_page(viewport={"width":1280,"height":900}, device_scale_factor=1)

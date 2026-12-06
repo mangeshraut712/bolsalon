@@ -33,3 +33,7 @@ The CI workflow starts a clean checkout with plain `docker compose up`, checks t
 3. **Saving a draft does not book an appointment.** It keeps the reviewed request in the current browser tab only. No slot is reserved and nothing is sent to the salon or customer.
 
 The bundled synthetic Hindi audio says “शुक्रवार शाम” (Friday evening). The local model recognizes the day and time but correctly leaves the service empty. The separate editable example, “बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम,” confirms the parser handles the last explicit correction. These are synthetic fixtures, not interviews, field accuracy, or evidence of Wispr Flow use.
+
+## Demonstration readiness
+
+See [the finale runbook](docs/finale-runbook.md) for cold-start checks, the synthetic-audio walkthrough, recovery steps and validation limits.

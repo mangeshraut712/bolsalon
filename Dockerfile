@@ -1,5 +1,8 @@
 FROM python:3.12-slim-bookworm
 WORKDIR /app
+# Vosk's ARM64 library links libatomic at runtime.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
 ARG MODEL_URL=https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip
 ARG MODEL_SHA256=7c50a10866889f0ac21d912c20537a055a597ed09fc1d3e5bcd798f9f0017e48
 COPY requirements.txt ./
