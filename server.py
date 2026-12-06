@@ -138,7 +138,8 @@ def make_handler(speech):
                         pcm = pcm_from_wav(self.body(MAX_AUDIO, "audio/wav"))
                         try:
                             result = speech(pcm)
-                        except Exception:
+                        # SystemExit: the model installer exits (not raises Exception) on a bad archive
+                        except (Exception, SystemExit):
                             raise BadRequest("Local Hindi recognition is unavailable. You can type the request.", 503) from None
                     finally:
                         audio_slot.release()

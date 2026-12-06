@@ -64,3 +64,27 @@ class ServerContract(unittest.TestCase):
     def test_audio_duration_is_bounded(self):
         with self.assertRaises(ValueError):
             pcm_from_wav(wav(frames=16000 * 31))
+
+
+class RecognitionExit(unittest.TestCase):
+    def test_engine_exit_becomes_a_503_not_a_dropped_connection(self):
+        def installer_exits(pcm):
+            raise SystemExit("Hindi model SHA-256 did not match the pinned archive.")
+
+        server = make_server("127.0.0.1", 0, installer_exits)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{server.server_port}/api/transcribe",
+                data=wav(),
+                headers={"Content-Type": "audio/wav"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(request, timeout=4)
+            self.assertEqual(ctx.exception.code, 503)
+            ctx.exception.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
