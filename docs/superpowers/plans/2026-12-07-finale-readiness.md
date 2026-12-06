@@ -23,10 +23,12 @@
 - [x] Validate the documented Docker cold start, health, real speech recognition and extraction.
 - [x] Exercise desktop voice/review/save/clear and narrow-screen text fallback in a browser.
 - [x] Write docs/finale-runbook.md with demo steps, expected results, failure recovery, limitations and evidence.
-- [ ] Rerun affected checks, review the final diff, push and verify repository CI.
+- [x] Rerun affected checks, review the final diff, push and verify repository CI.
 
 ## Execution ledger
 
 Ruling: Add libatomic1 to the Debian runtime image and run CI on x86-64 and ARM64 — real cold-start audio failed with missing libatomic.so.1 on ARM64 although HTTP health passed. Keep the existing read-only, non-root runtime. The dependency adds image size, but speech must work on the contestant laptop as well as CI.
 
 Baseline: 22 unit/API tests passed; JS syntax passed. Real synthetic audio failed with HTTP 503; direct recognizer startup identified the missing shared library.
+
+Final validation: 25 combined unit/API tests passed; JS syntax and real ARM64 Docker speech passed. Desktop and narrow-screen browser flows passed. GitHub Actions run47698137617 passed x86-64 and ARM64. Review found a startup race; the wait command was verified and now explicitly requests detached mode.

@@ -7,7 +7,7 @@ BolSalon turns a short Hindi appointment request into an editable intake draft f
 From a clean checkout with Docker running:
 
 ```sh
-docker compose up --build --wait --wait-timeout 600
+docker compose up --build -d --wait --wait-timeout 600
 python3 scripts/check_boot.py
 ```
 
@@ -40,8 +40,9 @@ The readiness check sends bundled synthetic audio through the real recognizer an
 - Real ARM64 Docker baseline: speech failed with HTTP 503; direct import identified missing libatomic.so.1. With libatomic1 installed, the real WAV check passed with the expected transcript and draft.
 - Browser: real synthetic speech → extraction → edited request → draft-only save → clear passed.
 - Browser at 390×844: sample-text fallback extracted the expected fields; document width was 390 px, with no horizontal overflow.
+- Hosted health and real synthetic-speech transcription returned HTTP 200 with **शुक्रवार शाम**; sustained traffic capacity was not tested.
 - Live human microphone capture, noisy salon accuracy, customer interviews and actual contestant Wispr Flow usage were not verified in this session.
-- New ARM64/x86-64 CI matrix must complete before calling cross-platform cloud validation passed.
+- GitHub Actions [run 47698137617](https://github.com/mangeshraut712/bolsalon/actions/runs/47698137617) passed on x86-64 and ARM64, including real synthetic-audio recognition.
 
 ## Submission and finale boundaries
 
