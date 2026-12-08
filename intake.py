@@ -47,7 +47,9 @@ _EXPLICIT_HOUR = re.compile(
     r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]{1,2})"
     r"(?::(?P<minute>[0-9०-९]{2}))?"
     # "5.30 pm" / "शाम 5.30 बजे": a dotted minute counts only with its own time cue.
-    r"(?:\.(?P<dot_minute>[0-9०-९]{2})(?![0-9०-९.]))?"
+    # A sentence-ending period is fine ("at 5.30."), but "5.30.2026" or "5.305" is not a
+    # time, and the bare hour must not survive on its own either.
+    r"(?:\.(?P<dot_minute>[0-9०-९]{2})(?![0-9०-९]|\.[0-9०-९]))?(?!\.[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
 )
 _PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितना|कितनी|कितने|दाम|भाव|खर्च|कीमत|क़ीमत")

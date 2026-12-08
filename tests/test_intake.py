@@ -74,6 +74,14 @@ class IntakeTest(unittest.TestCase):
         self.fields("हेयरकट 4.5 स्टार रेटिंग", "हेयरकट")
         self.fields("haircut 5.30.2026", "हेयरकट")
 
+    def test_dotted_minutes_before_a_sentence_period(self):
+        self.fields("Haircut at 5.30.", "हेयरकट", "", "5:30 बजे")
+        self.fields("haircut शाम 5.30. Thanks", "हेयरकट", "", "शाम 5:30 बजे")
+
+    def test_malformed_dotted_time_does_not_keep_the_hour(self):
+        self.fields("haircut at 5.305", "हेयरकट")
+        self.fields("haircut at 5.30.2026", "हेयरकट")
+
     def test_invalid_dotted_times_are_not_silently_accepted(self):
         self.fields("book haircut 10.75 pm", "हेयरकट")
         # 13 pm does not exist; the hour must not leak through as "13 बजे".
