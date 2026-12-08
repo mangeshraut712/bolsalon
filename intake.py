@@ -46,6 +46,10 @@ _EXPLICIT_HOUR = re.compile(
     rf"(?<![\w०-९:/-])(?P<period>{_PERIOD_PATTERN})?\s*"
     r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]{1,2})"
     r"(?::(?P<minute>[0-9०-९]{2}))?"
+    # "5.30 pm" / "शाम 5.30 बजे": a dotted minute counts only with its own time cue.
+    # A sentence-ending period is fine ("at 5.30."), but "5.30.2026" or "5.305" is not a
+    # time, and the bare hour must not survive on its own either.
+    r"(?:\.(?P<dot_minute>[0-9०-९]{2})(?![0-9०-९]|\.[0-9०-९]))?(?!\.[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
 )
 _PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितना|कितनी|कितने|दाम|भाव|खर्च|कीमत|क़ीमत")
@@ -78,10 +82,12 @@ def _add_explicit_times(text, candidates):
     """Recognize a clock time only with an explicit time cue."""
     for match in _EXPLICIT_HOUR.finditer(text):
         part = match.groupdict()
-        if not any(part[key] for key in ("period", "at", "suffix", "minute")):
+        cue = any(part[key] for key in ("period", "at", "suffix"))
+        if not (cue or part["minute"]):
             continue
+        minute_text = part["minute"] or (part["dot_minute"] if cue else None)
         hour = int(part["hour"].translate(_DIGITS))
-        minute = int(part["minute"].translate(_DIGITS)) if part["minute"] else None
+        minute = int(minute_text.translate(_DIGITS)) if minute_text else None
         suffix = (part["suffix"] or "").replace(".", "")
         uses_meridiem = suffix in ("am", "pm") or part["period"] is not None
         if hour > (12 if uses_meridiem else 23) or (uses_meridiem and hour == 0):
