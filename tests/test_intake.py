@@ -63,6 +63,22 @@ class IntakeTest(unittest.TestCase):
     def test_unsupported_time_not_silently_accepted(self):
         self.fields("हेयरकट शुक्रवार २५:९० बजे", "हेयरकट", "शुक्रवार")
 
+    def test_dotted_minutes_with_a_time_cue(self):
+        self.fields("Haircut at 5.30 pm", "हेयरकट", "", "शाम 5:30 बजे")
+        self.fields("Book haircut 4.15 pm", "हेयरकट", "", "शाम 4:15 बजे")
+        self.fields("शाम 5.30 बजे हेयरकट", "हेयरकट", "", "शाम 5:30 बजे")
+        self.fields("haircut शाम ५.३० बजे", "हेयरकट", "", "शाम 5:30 बजे")
+
+    def test_dotted_numbers_without_a_time_cue_are_not_times(self):
+        self.fields("version 1.20 haircut", "हेयरकट")
+        self.fields("हेयरकट 4.5 स्टार रेटिंग", "हेयरकट")
+        self.fields("haircut 5.30.2026", "हेयरकट")
+
+    def test_invalid_dotted_times_are_not_silently_accepted(self):
+        self.fields("book haircut 10.75 pm", "हेयरकट")
+        # 13 pm does not exist; the hour must not leak through as "13 बजे".
+        self.fields("haircut at 13.30 pm", "हेयरकट")
+
     def test_tomorrow_spelled_out(self):
         self.fields("आने वाले कल सुबह हेयर स्पा", "हेयर स्पा", "आने वाला कल", "सुबह")
 
