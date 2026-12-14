@@ -90,6 +90,44 @@ class IntakeTest(unittest.TestCase):
     def test_tomorrow_spelled_out(self):
         self.fields("आने वाले कल सुबह हेयर स्पा", "हेयर स्पा", "आने वाला कल", "सुबह")
 
+    def test_denied_slot_does_not_remove_a_shared_time_from_the_kept_day(self):
+        self.fields("Haircut Friday morning, not Saturday morning", "हेयरकट", "शुक्रवार", "सुबह")
+        self.fields("फेशियल शुक्रवार सुबह शनिवार सुबह नहीं", "फेशियल", "शुक्रवार", "सुबह")
+        self.fields("Haircut Friday morning, not Friday morning", "हेयरकट")
+        self.fields("Haircut Friday morning, not morning", "हेयरकट", "शुक्रवार")
+
+    def test_what_time_in_hindi_is_not_a_price_question(self):
+        self.fields("शुक्रवार शाम कितने बजे हेयरकट हो सकता है?", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("फेशियल की कितनी कीमत है?")
+
+    def test_hindi_ko_keeps_the_period_attached_to_the_clock_time(self):
+        self.fields("शुक्रवार शाम को 5 बजे हेयरकट", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("शुक्रवार सुबह को ९:३० बजे फेशियल", "फेशियल", "शुक्रवार", "सुबह 9:30 बजे")
+        self.fields("Haircut Friday evening at 5", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_period_ko_does_not_turn_people_or_service_counts_into_times(self):
+        self.fields("शुक्रवार शाम को 2 लोगों का हेयरकट", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("सुबह को 2 फेशियल", "फेशियल", "", "सुबह")
+
+    def test_denied_day_ko_time_phrase_keeps_the_requested_slot(self):
+        self.fields("फेशियल शनिवार शाम, शुक्रवार को सुबह नहीं", "फेशियल", "शनिवार", "शाम")
+        self.fields("Haircut Friday morning, not Friday evening", "हेयरकट", "शुक्रवार", "सुबह")
+        self.fields("Haircut Friday, not Friday morning", "हेयरकट", "शुक्रवार")
+        self.fields("हेयरकट कितने बजे होगा और कितने का?")
+
+    def test_denied_day_ko_clock_keeps_the_requested_numeric_slot(self):
+        self.fields("हेयरकट शनिवार को 5 बजे, शुक्रवार को 5 बजे नहीं", "हेयरकट", "शनिवार", "5 बजे")
+        self.fields("शुक्रवार को 5 बजे हेयरकट", "हेयरकट", "शुक्रवार", "5 बजे")
+        self.fields("शुक्रवार शाम को 5 बजे नहीं")
+
+    def test_ko_keeps_previously_valid_24_hour_clocks(self):
+        self.fields("हेयरकट रात को 21:30", "हेयरकट", "", "21:30 बजे")
+        self.fields("हेयरकट रात को 0:30", "हेयरकट", "", "0:30 बजे")
+        self.fields("हेयरकट रात को 21 बजे", "हेयरकट", "", "21 बजे")
+        self.fields("हेयरकट रात को 13 pm", "हेयरकट", "", "रात")
+        self.fields("हेयरकट रात को 21.30", "हेयरकट", "", "रात")
+        self.fields("हेयरकट रात को 25:90", "हेयरकट", "", "रात")
+
     def test_unknown_or_blank_is_blank(self):
         self.fields("नमस्ते")
         self.fields("")

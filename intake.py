@@ -43,7 +43,7 @@ _PERIOD_RULES = _rules((
 ))
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _EXPLICIT_HOUR = re.compile(
-    rf"(?<![\w०-९:/-])(?P<period>{_PERIOD_PATTERN})?\s*"
+    rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
     r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]{1,2})"
     r"(?::(?P<minute>[0-9०-९]{2}))?"
     # "5.30 pm" / "शाम 5.30 बजे": a dotted minute counts only with its own time cue.
@@ -52,7 +52,7 @@ _EXPLICIT_HOUR = re.compile(
     r"(?:\.(?P<dot_minute>[0-9०-९]{2})(?![0-9०-९]|\.[0-9०-९]))?(?!\.[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
 )
-_PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितना|कितनी|कितने|दाम|भाव|खर्च|कीमत|क़ीमत")
+_PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितन[ाीे](?!\s*(?:बजे|baje))|दाम|भाव|खर्च|कीमत|क़ीमत")
 _BOOKING = _word(
     r"book(?:\s+me)?|schedule|make\s+an?\s+appointment|want\s+an?\s+appointment"
     r"|बुक\s+कर(?:ना|वाना|ना\s+है|\s+दो|\s+दीजिए)?|अपॉइंटमेंट\s+चाहिए"
@@ -78,33 +78,45 @@ def _add_matches(text, key, rules, result):
             result.append(_Match(match.start(), match.end(), key, label))
 
 
+def _clock_value(part, period_text):
+    """Normalize one reading of a clock match, keeping invalid inputs unknown."""
+    cue = bool(period_text or part["at"] or part["suffix"])
+    if not (cue or part["minute"]):
+        return None
+    minute_text = part["minute"] or (part["dot_minute"] if cue else None)
+    # "शाम को 2 लोगों" is a count. The connector needs another clock cue.
+    if period_text and part["ko"] and not (part["at"] or part["suffix"] or minute_text):
+        return None
+    hour = int(part["hour"].translate(_DIGITS))
+    minute = int(minute_text.translate(_DIGITS)) if minute_text else None
+    suffix = (part["suffix"] or "").replace(".", "")
+    uses_meridiem = suffix in ("am", "pm") or period_text is not None
+    if hour > (12 if uses_meridiem else 23) or (uses_meridiem and hour == 0):
+        return None
+    if minute is not None and minute >= 60:
+        return None
+    period = next((
+        label for pattern, label in _PERIOD_RULES
+        if period_text and pattern.fullmatch(period_text)
+    ), "")
+    if not period:
+        period = {"am": "सुबह", "pm": "शाम" if hour >= 4 and hour < 9 else
+                  "रात" if 9 <= hour <= 11 else "दोपहर"}.get(suffix, "")
+    shown = str(hour) if minute is None else f"{hour}:{minute:02d}"
+    return f"{period} {shown} बजे".strip()
+
+
 def _add_explicit_times(text, candidates):
     """Recognize a clock time only with an explicit time cue."""
     for match in _EXPLICIT_HOUR.finditer(text):
         part = match.groupdict()
-        cue = any(part[key] for key in ("period", "at", "suffix"))
-        if not (cue or part["minute"]):
-            continue
-        minute_text = part["minute"] or (part["dot_minute"] if cue else None)
-        hour = int(part["hour"].translate(_DIGITS))
-        minute = int(minute_text.translate(_DIGITS)) if minute_text else None
-        suffix = (part["suffix"] or "").replace(".", "")
-        uses_meridiem = suffix in ("am", "pm") or part["period"] is not None
-        if hour > (12 if uses_meridiem else 23) or (uses_meridiem and hour == 0):
-            continue
-        if minute is not None and minute >= 60:
-            continue
-        explicit_period = part["period"]
-        period = next((
-            label for pattern, label in _PERIOD_RULES
-            if explicit_period and pattern.fullmatch(explicit_period)
-        ), "")
-        if not period:
-            period = {"am": "सुबह", "pm": "शाम" if hour >= 4 and hour < 9 else
-                      "रात" if 9 <= hour <= 11 else "दोपहर"}.get(suffix, "")
-        shown = str(hour) if minute is None else f"{hour}:{minute:02d}"
-        value = f"{period} {shown} बजे".strip()
-        candidates.append(_Match(match.start(), match.end(), "time", value))
+        value = _clock_value(part, part["period"])
+        if value is None and part["ko"]:
+            # Preserve clocks such as "रात को 21:30" that were independently
+            # valid before the connector attached a period's 12-hour rule.
+            value = _clock_value(part, None)
+        if value:
+            candidates.append(_Match(match.start(), match.end(), "time", value))
 
 
 def _nonoverlap(candidates):
@@ -138,22 +150,28 @@ def parse_transcript(text: str) -> dict:
     _add_explicit_times(text, candidates)
 
     chosen = _nonoverlap(candidates)
+    skip_next = False
     for i, candidate in enumerate(chosen):
-        previous = chosen[i - 1] if i else None
+        if skip_next:
+            skip_next = False
+            continue
         following = chosen[i + 1] if i + 1 < len(chosen) else None
+        # Deny an adjacent weekday/time phrase as a whole. Matching only its
+        # time must not withdraw the same time requested for a different day.
+        if candidate.key == "day" and following and following.key == "time":
+            if re.fullmatch(r"\s*(?:को\s+)?", text[candidate.end:following.start]):
+                denied = (
+                    _PREFIX_NEGATIVE.search(text[:candidate.start])
+                    or _POSTFIX_NEGATIVE.match(text[following.end:])
+                )
+                if denied:
+                    if draft["day"] == candidate.value and draft["time"] == following.value:
+                        draft["day"] = draft["time"] = ""
+                    skip_next = True
+                    continue
         prefix = bool(_PREFIX_NEGATIVE.search(text[:candidate.start]))
         suffix = bool(_POSTFIX_NEGATIVE.match(text[candidate.end:]))
-        # A weekday and directly adjacent time form one phrase for an
-        # immediate denial (“not Friday morning”, “शुक्रवार सुबह नहीं”).
-        if previous and previous.key == "day" and candidate.key == "time":
-            if not text[previous.end:candidate.start].strip():
-                prefix |= bool(_PREFIX_NEGATIVE.search(text[:previous.start]))
-        if following and candidate.key == "day" and following.key == "time":
-            if not text[candidate.end:following.start].strip():
-                suffix |= bool(_POSTFIX_NEGATIVE.match(text[following.end:]))
         if prefix or suffix:
-            # Withdraw a prior identical field without disturbing unrelated
-            # positive details (Thursday, then “not Thursday”).
             if draft[candidate.key] == candidate.value:
                 draft[candidate.key] = ""
         else:
