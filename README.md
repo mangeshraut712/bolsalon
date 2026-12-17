@@ -1,6 +1,12 @@
-# BolSalon · The voice-first salon desk
+# BolSalon
 
 BolSalon is a Hindi-first prototype for an independent salon's front desk. Speak an appointment request, check an editable transcript, and save a draft. It does not check availability, book a slot, send messages, or collect customer contact details.
+
+[Open the website](https://bolsalon.vercel.app)
+
+Review the draft against the original request, especially the service and appointment time, before using it at the desk.
+
+[Intake logic](intake.py) · [Browser demo](scripts/browser_demo.py) · [Demo runbook](docs/finale-runbook.md)
 
 ## Run the prototype
 
