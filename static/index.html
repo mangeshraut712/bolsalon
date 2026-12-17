@@ -13,9 +13,18 @@
 <header class="mast">
   <div class="brand"><span aria-hidden="true" class="mark">ब</span><div><strong>BolSalon</strong><span>THE SALON DESK</span></div></div>
 
+  <a href="#draft-heading" class="draft-link">Review draft ↓</a>
 </header>
 <main>
 <section class="hero">
+  <div class="voice-art" aria-hidden="true">
+    <svg viewBox="0 0 360 180" fill="none">
+      <circle cx="180" cy="90" r="85" fill="#f8b6a2"/>
+      <path d="M0 91h360" stroke="#78313c" stroke-dasharray="2 5"/>
+      <g stroke="#712537" stroke-width="7" stroke-linecap="round"><path d="M18 86v8"/><path d="M30 79v22"/><path d="M42 84v12"/><path d="M54 72v36"/><path d="M66 55v70"/><path d="M78 71v38"/><path d="M90 82v16"/><path d="M102 66v48"/><path d="M114 77v26"/><path d="M126 62v56"/><path d="M138 49v82"/><path d="M150 36v108"/><path d="M162 70v40"/><path d="M174 79v22"/><path d="M186 44v92"/><path d="M198 28v124"/><path d="M210 66v48"/><path d="M222 47v86"/><path d="M234 59v62"/><path d="M246 76v28"/><path d="M258 83v14"/><path d="M270 64v52"/><path d="M282 51v78"/><path d="M294 70v40"/><path d="M306 85v10"/><path d="M318 80v20"/><path d="M330 86v8"/></g>
+      <path d="M259 25q23-2 26-23 3 21 26 23-23 3-26 23-3-20-26-23" fill="#efc575"/>
+    </svg>
+  </div>
 
   <h1 lang="hi">बोलिए, हम<br>ड्राफ़्ट बनाएँगे<span>.</span></h1>
   <p>Capture an appointment request in Hindi, check what you heard, and save a draft. <strong>Nothing gets booked or sent.</strong></p>
@@ -23,7 +32,7 @@
 <div class="work">
 <section class="card capture" id="capture" aria-labelledby="voice-heading">
 
-  <h2 id="voice-heading">Record the request</h2>
+  <h2 id="voice-heading"><span class="ticket">01</span>Record the request</h2>
   <p>Keep it short. Say the service, preferred day and time. Avoid names, numbers and addresses.</p>
   <div class="actions">
     <button type="button" class="primary record" id="record"><span aria-hidden="true">●</span> Record Hindi</button>
@@ -43,7 +52,7 @@
 </section>
 <section class="card draft" aria-labelledby="draft-heading">
 
-  <h2 id="draft-heading">Review the draft</h2>
+  <h2 id="draft-heading" tabindex="-1"><span class="ticket">02</span>Review the draft</h2>
   <p>Edit the fields before saving. A blank field means you still need to ask.</p>
   <div class="fields">
     <label for="service">Service <span lang="hi">सेवा</span></label><input id="service" maxlength="70" placeholder="Not provided">

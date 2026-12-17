@@ -38,3 +38,17 @@ textarea{resize:vertical;min-height:5.4rem}
 footer{padding:1.65rem 0;display:flex;gap:1rem;justify-content:space-between;color:var(--muted);font-size:.82rem}
 .visually-hidden,.skip:not(:focus){position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 @media(max-width:690px){.work{grid-template-columns:1fr}.hero{padding-top:1.5rem}footer{display:block}footer span{display:block}}
+
+/* The intake and review halves follow a salon appointment slip. */
+:root{--paper:#fcf2e8;--card:#fffcf6;--ink:#42172a;--red:#852c47;--rule:#dab8ae}
+.mast{padding:1rem 0}.draft-link{font-weight:650;color:var(--red);text-underline-offset:5px;padding:10px 0}
+.hero{max-width:none;display:grid;grid-template-columns:3fr 2fr;align-items:center;background:#501b33;color:#fff6e7;margin:1.5rem 0;padding:clamp(1.25rem,3vw,2.4rem);border-radius:22px 22px 3px 3px}
+.voice-art{grid-column:2;grid-row:1/3}.voice-art svg{width:100%;display:block}
+.hero h1{font-size:clamp(2.25rem,5.2vw,4.3rem);line-height:1.23;letter-spacing:0}.hero h1 span{color:#ffc096}
+.hero p:last-child{color:#ffded0;margin:0;max-width:46ch}
+.work{gap:0;background:var(--card);align-items:stretch;border:1px solid var(--rule)}
+.card{border:0;border-radius:0}.draft{background:#fff5ef;border-left:2px dashed var(--rule)}
+.ticket{display:inline-block;font:600 .8rem ui-monospace,monospace;padding:.4rem;border:1px solid var(--red);margin-right:.6rem;vertical-align:middle;color:var(--red)}
+.card h2{font-family:Georgia,serif;letter-spacing:-.025em;font-size:clamp(1.45rem,3vw,2rem)}
+#draft-heading{scroll-margin-top:1.5rem}
+@media(max-width:760px){.work,.hero{grid-template-columns:1fr}.draft{border:0;border-top:2px dashed var(--rule)}.voice-art{grid-area:auto;width:106px;justify-self:end;margin-bottom:-42px}.hero h1{font-size:clamp(1.9rem,8.2vw,3rem)}.hero p:last-child{font-size:.94rem}.draft-link{font-size:.84rem}.brand div span{font-size:.58rem}}
