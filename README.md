@@ -46,3 +46,5 @@ The bundled synthetic Hindi audio says “शुक्रवार शाम” 
 ## Demonstration readiness
 
 See [the finale runbook](docs/finale-runbook.md) for cold-start checks, the synthetic-audio walkthrough, recovery steps and validation limits.
+
+[Repository guide](REPOSITORY_GUIDE.md) · [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md)
