@@ -10,7 +10,10 @@ Review the draft against the original request, especially the service and appoin
 
 ## Run the prototype
 
+    docker compose config -q
     docker compose up
+
+On macOS, start Docker Desktop first. The pinned Vosk 0.3.45 package has a Linux ARM64 wheel but no native Apple Silicon wheel. Install it inside the Compose container. For local checks without Docker, use the test commands below.
 
 Run this from the repository root with Docker Compose running, then open http://localhost:3000. No account, API key, `.env`, or separate build command is needed. On first build Docker downloads Python dependencies and the hash-pinned Vosk Hindi model; runtime speech processing is local. The Docker app is intentionally bound to the host loopback interface and is not a public service.
 
