@@ -68,7 +68,7 @@ class ServerLimits(unittest.TestCase):
     def test_unknown_paths_are_404_for_get_and_post(self):
         self.assertEqual(self.request("GET", "/server.py")[0], 404)
         self.assertEqual(self.draft(b"{}")[0], 422)
-        status, body = self.request("POST", "/api/other", b"x",
+        status, body = self.request("POST", "/api/other", None,
                                     {"Content-Type": "application/json", "Content-Length": "1"})
         self.assertEqual((status, body), (404, {"error": "Not found."}))
 
@@ -78,11 +78,18 @@ class ServerLimits(unittest.TestCase):
         self.assertIn("draft", body)
 
     def test_draft_rejects_wrong_media_type(self):
-        self.assertEqual(self.draft(b'{"text":"hi"}', "text/plain")[0], 415)
+        # A header-only rejection can close the connection before a body is read.
+        status, _ = self.request("POST", "/api/draft", None,
+                                 {"Content-Type": "text/plain", "Content-Length": "1"})
+        self.assertEqual(status, 415)
 
     def test_draft_rejects_chunked_body(self):
-        status, _ = self.request("POST", "/api/draft", b'd\r\n{"text":"hi"}\r\n0\r\n\r\n',
-                                 {"Content-Type": "application/json", "Transfer-Encoding": "chunked"})
+        # Without the transfer-encoding check, a zero length would return 413.
+        status, _ = self.request("POST", "/api/draft", None, {
+            "Content-Type": "application/json",
+            "Transfer-Encoding": "chunked",
+            "Content-Length": "0",
+        })
         self.assertEqual(status, 411)
 
     def test_draft_rejects_missing_or_bad_length(self):
@@ -131,7 +138,7 @@ class ServerLimits(unittest.TestCase):
             target=lambda: first.update(result=self.request("POST", "/api/transcribe", audio, headers)))
         worker.start()
         self.assertTrue(self.entered.wait(4))
-        status, body = self.request("POST", "/api/transcribe", audio, headers)
+        status, body = self.request("POST", "/api/transcribe", None, headers)
         self.release.set()
         worker.join(4)
         self.assertEqual(status, 429)
