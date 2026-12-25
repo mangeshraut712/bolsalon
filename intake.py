@@ -32,6 +32,8 @@ _DAYS = _rules((
     (r"saturday|शनिवार|shanivaar|shanivar", "शनिवार"),
     (r"sunday|रविवार|ravivaar|ravivar", "रविवार"),
     (r"today|आज|aaj", "आज"),
+    # Unsupported relative day: consume the longer phrase so "tomorrow" cannot win.
+    (r"day\s+after\s+tomorrow", ""),
     (r"tomorrow|आने\s+वाल[ाे]\s+कल", "आने वाला कल"),
     (r"कल|kal", ""),
 ))
@@ -165,7 +167,10 @@ def parse_transcript(text: str) -> dict:
                     or _POSTFIX_NEGATIVE.match(text[following.end:])
                 )
                 if denied:
-                    if draft["day"] == candidate.value and draft["time"] == following.value:
+                    # Empty labels such as "day after tomorrow" or "कल" are unspecified,
+                    # so they must not retract an earlier time that had no recognized day.
+                    if (candidate.value and draft["day"] == candidate.value
+                            and draft["time"] == following.value):
                         draft["day"] = draft["time"] = ""
                     skip_next = True
                     continue
