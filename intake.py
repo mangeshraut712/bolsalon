@@ -32,6 +32,8 @@ _DAYS = _rules((
     (r"saturday|शनिवार|shanivaar|shanivar", "शनिवार"),
     (r"sunday|रविवार|ravivaar|ravivar", "रविवार"),
     (r"today|आज|aaj", "आज"),
+    # Unsupported relative day: consume the longer phrase so "tomorrow" cannot win.
+    (r"day\s+after\s+tomorrow", ""),
     (r"tomorrow|आने\s+वाल[ाे]\s+कल", "आने वाला कल"),
     (r"कल|kal", ""),
 ))
