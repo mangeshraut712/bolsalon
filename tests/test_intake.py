@@ -144,6 +144,14 @@ class IntakeTest(unittest.TestCase):
     def test_english_tomorrow_still_maps(self):
         self.fields("Haircut tomorrow", "हेयरकट", "आने वाला कल")
 
+    def test_denying_day_after_tomorrow_keeps_an_earlier_time(self):
+        self.fields("Haircut evening, not day after tomorrow evening",
+                    "हेयरकट", "", "शाम")
+        self.fields("Haircut at 5 pm, not day after tomorrow at 5 pm",
+                    "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Haircut शाम, day after tomorrow शाम नहीं",
+                    "हेयरकट", "", "शाम")
+
 
 if __name__ == "__main__":
     unittest.main()
