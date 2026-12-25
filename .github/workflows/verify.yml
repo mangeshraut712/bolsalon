@@ -16,6 +16,7 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -v
       - run: node --check static/app.js
+      - run: node --test tests/recording.test.cjs
       - run: docker compose config -q
       - name: Cold start with the judging command
         shell: bash

@@ -32,6 +32,7 @@ The hosted competition demo processes submitted audio and text on Vercel. Use sy
 
     python3 -m unittest discover -s tests -v
     node --check static/app.js
+    node --test tests/recording.test.cjs
 
 The CI workflow starts a clean checkout with plain `docker compose up`, checks the landing and health endpoints, and posts the bundled WAV through the real recognition engine. The Vosk model is downloaded under its upstream Apache-2.0 license and is not checked into the repository.
 
