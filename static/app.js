@@ -5,7 +5,6 @@ const fields = ["service", "day", "time"];
 const record = by("record");
 const sampleText = "बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम।";
 let recording = null;
-let recordingTimer = null;
 let audioContext = null;
 let inputVersion = 0;
 
@@ -84,61 +83,66 @@ async function transcribe(blob, fromSample = false) {
   }
 }
 
-function finishRecording() {
-  if (recording?.state === "recording") recording.stop();
+function finishRecording(session) {
+  if (recording === session && session.recorder?.state === "recording") session.recorder.stop();
+}
+
+// Detach before stopping tracks. The browser can still deliver final audio
+// and a stop event after Clear, even when a retry has already started.
+function releaseRecording(session) {
+  if (recording !== session) return false;
+  recording = null;
+  clearTimeout(session.timer);
+  session.stream?.getTracks().forEach((track) => track.stop());
+  record.disabled = false;
+  record.classList.remove("active");
+  record.textContent = "● Record Hindi";
+  return true;
 }
 
 record.addEventListener("click", async () => {
   if (recording) {
-    finishRecording();
+    finishRecording(recording);
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
     announce("Microphone recording needs a supported browser on localhost or HTTPS. Use an audio file or type.", true);
     return;
   }
-  let stream;
+  const session = {};
+  recording = session;
   try {
     record.disabled = true;
-    stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    if (recording !== session) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    session.stream = stream;
     audioContext ||= new AudioContext();
     const chunks = [];
     const current = new MediaRecorder(stream);
-    recording = current;
-    // An error can be followed by dataavailable and stop. Release only this
-    // recording so a late event cannot reset a retry or send partial audio.
-    const release = () => {
-      if (recording !== current) return false;
-      clearTimeout(recordingTimer);
-      recordingTimer = null;
-      recording = null;
-      stream.getTracks().forEach((track) => track.stop());
-      record.classList.remove("active");
-      record.textContent = "● Record Hindi";
-      return true;
-    };
+    session.recorder = current;
     current.addEventListener("dataavailable", (event) => {
-      if (recording === current && event.data.size) chunks.push(event.data);
+      if (recording === session && event.data.size) chunks.push(event.data);
     });
     current.addEventListener("stop", () => {
-      if (!release()) return;
+      if (!releaseRecording(session)) return;
       void transcribe(new Blob(chunks, {type: current.mimeType}));
     }, {once: true});
     current.addEventListener("error", () => {
-      if (!release()) return;
+      if (!releaseRecording(session)) return;
       announce("Could not record. Use an audio file or type.", true);
     }, {once: true});
     current.start();
+    record.disabled = false;
     record.textContent = "■ Stop recording";
     record.classList.add("active");
     announce("Recording now. Stop when you’re done.");
-    recordingTimer = setTimeout(finishRecording, 29000);
+    session.timer = setTimeout(() => finishRecording(session), 29000);
   } catch {
-    stream?.getTracks().forEach((track) => track.stop());
-    recording = null;
+    if (!releaseRecording(session)) return;
     announce("Could not use the microphone. Check browser permissions, upload audio, or type.", true);
-  } finally {
-    record.disabled = false;
   }
 });
 
@@ -203,8 +207,13 @@ by("save").addEventListener("click", () => {
 });
 by("clear").addEventListener("click", () => {
   savedDraft = null;
+  if (recording) {
+    const current = recording.recorder;
+    releaseRecording(recording);
+    if (current?.state === "recording") current.stop();
+  }
   invalidateReview();
   transcript.value = "";
-  announce("Cleared. No audio or draft was retained.");
+  announce("Cleared. Any active recording was discarded.");
   record.focus();
 });
