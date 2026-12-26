@@ -43,6 +43,7 @@ _PERIOD_RULES = _rules((
     (r"evening|शाम|shaam|sham", "शाम"),
     (r"night|रात|raat", "रात"),
 ))
+_PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _EXPLICIT_HOUR = re.compile(
     rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
@@ -62,7 +63,11 @@ _BOOKING = _word(
 )
 _PREFIX_NEGATIVE = re.compile(r"(?:^|[\s,;।])(?:not|मत)\s*$")
 # Same word set as _word(): the danda (U+0964) ends a sentence, it is not part of the word
-_POSTFIX_NEGATIVE = re.compile(r"^\s*(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
+_POSTFIX_NEGATIVE = re.compile(r"^\s*(?:(?:को|ko)\s+)?(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
+_DAY_TIME_GAP = re.compile(r"\s*(?:(?:को|ko|at)\s+)?")
+_TIME_DAY_GAP = re.compile(r"\s*(?:(?:on|को|ko)\s+)?")
+_SLOT_PARTICLES = {"on", "at", "को", "ko"}
+_ALTERNATIVES = {"or", "या", "ya"}
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -78,6 +83,13 @@ def _add_matches(text, key, rules, result):
     for pattern, label in rules:
         for match in pattern.finditer(text):
             result.append(_Match(match.start(), match.end(), key, label))
+
+
+def _pm_period(hour):
+    """Use the same dayparts for PM labels and 24-hour clocks."""
+    if 4 <= hour % 12 < 9:
+        return "शाम"
+    return "रात" if hour % 12 >= 9 else "दोपहर"
 
 
 def _clock_value(part, period_text):
@@ -108,8 +120,7 @@ def _clock_value(part, period_text):
     ):
         return ""
     if not period:
-        period = {"am": "सुबह", "pm": "शाम" if hour >= 4 and hour < 9 else
-                  "रात" if 9 <= hour <= 11 else "दोपहर"}.get(suffix, "")
+        period = {"am": "सुबह", "pm": _pm_period(hour)}.get(suffix, "")
     shown = str(hour) if minute is None else f"{hour}:{minute:02d}"
     return f"{period} {shown} बजे".strip()
 
@@ -137,6 +148,94 @@ def _nonoverlap(candidates):
     return chosen
 
 
+def _slot_words(text, before, after):
+    gap = text[before.end:after.start].replace(",", " ").split()
+    return [word for word in gap if word not in _SLOT_PARTICLES]
+
+
+def _qualify_clock(value, period):
+    """Apply a trailing daypart without overwriting explicit or conflicting cues."""
+    if not value:
+        return ""
+    first = value.split()[0]
+    if first in _PERIODS:
+        return value if first == period else ""
+    hour = int(first.split(":")[0])
+    if 1 <= hour <= 12:
+        return f"{period} {value}"
+    # Retain the original 24-hour notation, including minutes.
+    expected = "रात" if hour == 0 else _pm_period(hour)
+    return value if period == expected else ""
+
+
+def _attached_to_day(text, matches, index):
+    """A preceding day can own the clock unless it already has a time."""
+    if index < 1 or matches[index - 1].key != "day":
+        return False
+    day = matches[index - 1]
+    if _slot_words(text, day, matches[index]):
+        return False
+    if index < 2 or matches[index - 2].key != "time":
+        return True
+    prior = matches[index - 2]
+    # A comma can join a slot, but "not 6 pm, Friday" starts a correction.
+    if _slot_words(text, prior, day):
+        return True
+    return "," in text[prior.end:day.start] and bool(_PREFIX_NEGATIVE.search(text[:prior.start]))
+
+
+def _group_clock_periods(text, matches):
+    """Treat '6 pm Saturday evening' as a clock with a trailing qualifier."""
+    grouped = []
+    for match in matches:
+        grouped.append(match)
+        if len(grouped) < 3 or match.key != "time" or match.value not in _PERIODS:
+            continue
+        clock, day, period = grouped[-3:]
+        if clock.key != "time" or day.key != "day":
+            continue
+        if _slot_words(text, clock, day) or _slot_words(text, day, period):
+            continue
+        # A rejected clock before a comma must leave the correction intact.
+        if (_PREFIX_NEGATIVE.search(text[:clock.start])
+                and not _TIME_DAY_GAP.fullmatch(text[clock.end:day.start])):
+            continue
+        # A clock already attached to the preceding day cannot qualify
+        # the next one, e.g. "Friday at 5 pm Saturday evening".
+        if _attached_to_day(text, grouped, len(grouped) - 3):
+            continue
+        if not _EXPLICIT_HOUR.fullmatch(text[clock.start:clock.end]):
+            continue
+        # A matching period retains the exact clock. Leave conflicting
+        # cues blank so a user can confirm the intended time.
+        value = _qualify_clock(clock.value, period.value)
+        grouped[-3:] = [
+            _Match(clock.start, clock.end, "time", value),
+            _Match(day.start, period.end, "day", day.value),
+        ]
+    return grouped
+
+
+def _denied_slot(text, matches, index):
+    """Return the rejected day and time together, in either spoken order."""
+    first, second = matches[index:index + 2]
+    if {first.key, second.key} != {"day", "time"}:
+        return None
+    if not (_PREFIX_NEGATIVE.search(text[:first.start])
+            or _POSTFIX_NEGATIVE.match(text[second.end:])):
+        return None
+    if first.key == "day":
+        if _DAY_TIME_GAP.fullmatch(text[first.end:second.start]):
+            return first, second
+        return None
+    # In "Friday 5 pm Saturday nahi", 5 pm already belongs to Friday.
+    if _attached_to_day(text, matches, index):
+        return None
+    if _TIME_DAY_GAP.fullmatch(text[first.end:second.start]):
+        return second, first
+    return None
+
+
 def parse_transcript(text: str) -> dict:
     """Return three reviewable requested fields, not availability or a booking.
 
@@ -157,34 +256,52 @@ def parse_transcript(text: str) -> dict:
     _add_matches(text, "time", _PERIOD_RULES, candidates)
     _add_explicit_times(text, candidates)
 
-    chosen = _nonoverlap(candidates)
+    chosen = _group_clock_periods(text, _nonoverlap(candidates))
     skip_next = False
+    previous = None
+    slot_values = {}
+    current_slot = set()
     for i, candidate in enumerate(chosen):
         if skip_next:
             skip_next = False
             continue
         following = chosen[i + 1] if i + 1 < len(chosen) else None
-        # Deny an adjacent weekday/time phrase as a whole. Matching only its
-        # time must not withdraw the same time requested for a different day.
-        if candidate.key == "day" and following and following.key == "time":
-            if re.fullmatch(r"\s*(?:को\s+)?", text[candidate.end:following.start]):
-                denied = (
-                    _PREFIX_NEGATIVE.search(text[:candidate.start])
-                    or _POSTFIX_NEGATIVE.match(text[following.end:])
-                )
-                if denied:
-                    # Only a fully specified slot can retract a previous booking.
-                    if (candidate.value and following.value
-                            and draft["day"] == candidate.value
-                            and draft["time"] == following.value):
-                        draft["day"] = draft["time"] = ""
-                    skip_next = True
-                    continue
+        denied = _denied_slot(text, chosen, i) if following else None
+        if denied:
+            day, clock = denied
+            # Sharing just one field does not retract a different appointment.
+            if day.value and clock.value and (draft["day"], draft["time"]) == (day.value, clock.value):
+                draft["day"] = draft["time"] = ""
+            skip_next = True
+            continue
         prefix = bool(_PREFIX_NEGATIVE.search(text[:candidate.start]))
         suffix = bool(_POSTFIX_NEGATIVE.match(text[candidate.end:]))
         if prefix or suffix:
             if draft[candidate.key] == candidate.value:
                 draft[candidate.key] = ""
+        elif candidate.key == "service":
+            draft["service"] = candidate.value
         else:
-            draft[candidate.key] = candidate.value
+            # Compare each field across adjacent choices. Friday or Saturday
+            # evening has one time, while Friday morning or Saturday evening has two.
+            if previous is not None:
+                words = _slot_words(text, previous, candidate)
+                # In "Friday 5 pm or 6 pm, Saturday 7 pm", Saturday belongs
+                # to the complete correction, not to the preceding 6 pm.
+                starts_correction = (
+                    candidate.key != previous.key
+                    and following is not None
+                    and following.key == previous.key
+                    and not _slot_words(text, candidate, following)
+                )
+                if len(words) == 1 and words[0] in _ALTERNATIVES:
+                    current_slot.clear()
+                elif candidate.key in current_slot or words or starts_correction:
+                    current_slot.clear()
+                    slot_values.clear()
+            current_slot.add(candidate.key)
+            values = slot_values.setdefault(candidate.key, set())
+            values.add(candidate.value)
+            draft[candidate.key] = candidate.value if len(values) == 1 else ""
+            previous = candidate
     return draft
