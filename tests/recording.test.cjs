@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
 const source = readFileSync(require('node:path').join(__dirname, '../static/app.js'), 'utf8');
 
-function harness(fetchDraft) {
+function harness(fetchDraft, fetchSample) {
   let focused;
   const elements = new Map();
   const recordings = [];
@@ -58,6 +58,7 @@ function harness(fetchDraft) {
     clearTimeout: (id) => timers.delete(id), fetch: async (url) => {
       requests.push(url);
       if (url === '/api/draft' && fetchDraft) return fetchDraft();
+      if (url === '/sample-hi.wav') return fetchSample();
       return {ok: true, json: async () => ({transcript: 'sample'})};
     }
   };
@@ -220,4 +221,35 @@ test('editing a draft ignores a late error but permits a new extraction', async 
   assert.equal(h.byId('day').value, 'Friday');
   assert.equal(h.focused(), 'service');
   assert.match(h.status.textContent, /Draft extracted/);
+});
+
+test('a delayed sample updates the transcript without resetting newer edits or moving focus', async () => {
+  const audio = {ok: true, blob: async () => new Blob(['sample'])};
+  const h = harness(null, () => audio);
+  const pending = h.byId('sample-audio').click();
+  h.byId('day').input('Friday');
+  h.byId('save').click();
+  h.byId('save').focus();
+  await pending;
+  await settle();
+  assert.equal(h.transcript.value, 'sample');
+  assert.equal(h.byId('day').value, 'Friday');
+  assert.match(h.byId('saved').textContent, /Friday/);
+  assert.equal(h.focused(), 'save');
+
+  await h.byId('sample-audio').click();
+  await settle();
+  assert.equal(h.byId('day').value, '');
+  assert.equal(h.byId('saved').textContent, '');
+  assert.equal(h.focused(), 'transcript');
+});
+
+test('a failed sample download does not interrupt newer edits', async () => {
+  const h = harness(null, () => ({ok: false}));
+  const pending = h.byId('sample-audio').click();
+  h.byId('time').input('5 pm');
+  await pending;
+  assert.equal(h.status.textContent, '');
+  assert.equal(h.byId('time').value, '5 pm');
+  assert.deepEqual(h.requests, ['/sample-hi.wav']);
 });

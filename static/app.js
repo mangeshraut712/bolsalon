@@ -7,6 +7,8 @@ const sampleText = "बाल कटवाना है, गुरुवार �
 let recording = null;
 let audioContext = null;
 let inputVersion = 0;
+// Manual edits supersede a pending draft without canceling audio transcription.
+let reviewEdits = 0;
 
 function announce(text, error = false) {
   by("status").textContent = text;
@@ -62,8 +64,9 @@ function invalidateReview() {
   return inputVersion;
 }
 
-async function transcribe(blob, fromSample = false) {
-  const version = invalidateReview();
+async function transcribe(blob, {fromSample = false, edits = reviewEdits} = {}) {
+  // A sample download may have started before the user saved a new draft.
+  const version = edits === reviewEdits ? invalidateReview() : inputVersion;
   announce("Turning your audio into text on the BolSalon server…");
   try {
     const bytes = fromSample ? await blob.arrayBuffer() : await convert(blob);
@@ -77,7 +80,7 @@ async function transcribe(blob, fromSample = false) {
     transcript.value = result.transcript;
     announce((fromSample ? "Synthetic sample transcribed. " : "Recording transcribed. ") +
       "Check the words, then extract the preferred slot.");
-    transcript.focus();
+    if (edits === reviewEdits) transcript.focus();
   } catch (error) {
     if (version === inputVersion) announce(error.message || "Could not read audio.", true);
   }
@@ -154,13 +157,14 @@ by("audio-file").addEventListener("change", (event) => {
 
 by("sample-audio").addEventListener("click", async () => {
   const version = ++inputVersion;
+  const edits = reviewEdits;
   try {
     const result = await fetch("/sample-hi.wav");
     if (!result.ok) throw new Error("Sample audio unavailable. You can record or use sample text.");
     const audio = await result.blob();
-    if (inputVersion === version) void transcribe(audio, true);
+    if (inputVersion === version) void transcribe(audio, {fromSample: true, edits});
   } catch (error) {
-    if (inputVersion === version) announce(error.message, true);
+    if (inputVersion === version && edits === reviewEdits) announce(error.message, true);
   }
 });
 
@@ -172,8 +176,6 @@ by("sample-text").addEventListener("click", () => {
   announce("Synthetic text loaded. No audio was used.");
 });
 
-// Manual edits supersede a pending draft without canceling audio transcription.
-let reviewEdits = 0;
 by("extract").addEventListener("click", async () => {
   const text = transcript.value.trim();
   if (!text) {
