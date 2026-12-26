@@ -58,7 +58,7 @@ function harness() {
     }
   };
   vm.runInNewContext(source, context);
-  return {record: byId('record'), status: byId('status'), transcript: byId('transcript'), recordings, timers, requests,
+  return {clear: byId('clear'), record: byId('record'), status: byId('status'), transcript: byId('transcript'), recordings, timers, requests,
     tracksStopped: () => stoppedTracks, failNextPermission: () => {nextFailures = 1;}};
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -106,4 +106,76 @@ test('permission denial leaves control available for retry', async () => {
   assert.equal(h.record.disabled, false);
   assert.match(h.status.textContent, /Could not use the microphone/);
   await h.record.click(); assert.equal(h.recordings.length, 1);
+});
+
+test('clear releases the active track and discards audio even after a late stop', async () => {
+  const h = harness();
+  await h.record.click();
+  const old = h.recordings[0];
+  h.clear.click();
+  assert.equal(h.tracksStopped(), 1);
+  assert.equal(h.timers.size, 0);
+  assert.equal(h.record.classList.contains('active'), false);
+  assert.equal(h.record.textContent, '● Record Hindi');
+  old.finish();
+  await settle();
+  assert.deepEqual(h.requests, []);
+  assert.equal(h.transcript.value, '');
+  assert.match(h.status.textContent, /Cleared/);
+});
+
+test('clear before permission resolves discards the stream without starting a recorder', async () => {
+  const h = harness();
+  const pending = h.record.click();
+  h.clear.click();
+  await pending;
+  assert.equal(h.recordings.length, 0);
+  assert.equal(h.tracksStopped(), 1);
+  assert.equal(h.record.disabled, false);
+  assert.match(h.status.textContent, /Cleared/);
+});
+
+test('clear before permission denial keeps the cleared status', async () => {
+  const h = harness();
+  h.failNextPermission();
+  const pending = h.record.click();
+  h.clear.click();
+  await pending;
+  assert.match(h.status.textContent, /Cleared/);
+});
+
+test('late events from a cleared recording cannot replace a retry', async () => {
+  const h = harness();
+  await h.record.click();
+  const old = h.recordings[0];
+  const oldTimeout = h.timers.values().next().value;
+  h.clear.click();
+  await h.record.click();
+  oldTimeout();
+  old.fail();
+  old.finish();
+  await settle();
+  assert.equal(h.recordings.length, 2);
+  assert.equal(h.recordings[1].state, 'recording');
+  assert.deepEqual(h.requests, []);
+  await h.record.click();
+  await settle();
+  assert.deepEqual(h.requests, ['/api/transcribe']);
+  assert.equal(h.tracksStopped(), 2);
+});
+
+test('retry while a cleared permission request is pending records only the retry', async () => {
+  const h = harness();
+  const first = h.record.click();
+  h.clear.click();
+  assert.equal(h.record.disabled, false);
+  const retry = h.record.click();
+  await Promise.all([first, retry]);
+  assert.equal(h.tracksStopped(), 1);
+  assert.equal(h.recordings.length, 1);
+  assert.equal(h.timers.size, 1);
+  await h.record.click();
+  await settle();
+  assert.deepEqual(h.requests, ['/api/transcribe']);
+  assert.equal(h.tracksStopped(), 2);
 });
