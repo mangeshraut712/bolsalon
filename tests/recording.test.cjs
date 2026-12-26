@@ -4,7 +4,8 @@ const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
 const source = readFileSync(require('node:path').join(__dirname, '../static/app.js'), 'utf8');
 
-function harness() {
+function harness(fetchDraft, fetchSample) {
+  let focused;
   const elements = new Map();
   const recordings = [];
   const timers = new Map();
@@ -21,7 +22,8 @@ function harness() {
         classList: {add: (value) => classes.add(value), remove: (value) => classes.delete(value),
           toggle: (value, on) => on ? classes.add(value) : classes.delete(value), contains: (value) => classes.has(value)},
         addEventListener: (event, task) => listeners.set(event, task),
-        click: () => listeners.get('click')(), focus() {},
+        click: () => listeners.get('click')(), focus() { focused = id; },
+        input(value) { this.value = value; listeners.get('input')(); },
       });
     }
     return elements.get(id);
@@ -54,11 +56,14 @@ function harness() {
     }}}, MediaRecorder: Recorder, AudioContext, OfflineAudioContext, Blob,
     setTimeout: (callback) => { timers.set(++timerId, callback); return timerId; },
     clearTimeout: (id) => timers.delete(id), fetch: async (url) => {
-      requests.push(url); return {ok: true, json: async () => ({transcript: 'sample'})};
+      requests.push(url);
+      if (url === '/api/draft' && fetchDraft) return fetchDraft();
+      if (url === '/sample-hi.wav') return fetchSample();
+      return {ok: true, json: async () => ({transcript: 'sample'})};
     }
   };
   vm.runInNewContext(source, context);
-  return {clear: byId('clear'), record: byId('record'), status: byId('status'), transcript: byId('transcript'), recordings, timers, requests,
+  return {byId, focused: () => focused, clear: byId('clear'), record: byId('record'), status: byId('status'), transcript: byId('transcript'), recordings, timers, requests,
     tracksStopped: () => stoppedTracks, failNextPermission: () => {nextFailures = 1;}};
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -178,4 +183,73 @@ test('retry while a cleared permission request is pending records only the retry
   await settle();
   assert.deepEqual(h.requests, ['/api/transcribe']);
   assert.equal(h.tracksStopped(), 2);
+});
+
+const draftResponse = {ok: true, json: async () => ({draft: {service: 'Trim', day: 'Friday', time: '5 pm'}})};
+
+for (const field of ['service', 'day', 'time']) {
+  test(`late extraction cannot replace a reviewed ${field} or take focus`, async () => {
+    let finish;
+    const h = harness(() => new Promise(resolve => { finish = resolve; }));
+    h.transcript.input('Trim Friday at five');
+    const pending = h.byId('extract').click();
+    h.byId(field).input('Manual edit');
+    h.byId('save').click();
+    h.byId('save').focus();
+    finish(draftResponse);
+    await pending;
+    assert.equal(h.byId(field).value, 'Manual edit');
+    assert.match(h.byId('saved').textContent, /Manual edit/);
+    assert.equal(h.focused(), 'save');
+    assert.equal(h.status.textContent, '');
+  });
+}
+
+test('editing a draft ignores a late error but permits a new extraction', async () => {
+  let fail;
+  const delayed = new Promise((_, reject) => { fail = reject; });
+  const responses = [delayed, draftResponse];
+  const h = harness(() => responses.shift());
+  h.transcript.input('Trim Friday at five');
+  const pending = h.byId('extract').click();
+  h.byId('day').input('Saturday');
+  fail(new Error('Stale error'));
+  await pending;
+  assert.equal(h.status.textContent, '');
+  assert.equal(h.byId('day').value, 'Saturday');
+  await h.byId('extract').click();
+  assert.equal(h.byId('day').value, 'Friday');
+  assert.equal(h.focused(), 'service');
+  assert.match(h.status.textContent, /Draft extracted/);
+});
+
+test('a delayed sample updates the transcript without resetting newer edits or moving focus', async () => {
+  const audio = {ok: true, blob: async () => new Blob(['sample'])};
+  const h = harness(null, () => audio);
+  const pending = h.byId('sample-audio').click();
+  h.byId('day').input('Friday');
+  h.byId('save').click();
+  h.byId('save').focus();
+  await pending;
+  await settle();
+  assert.equal(h.transcript.value, 'sample');
+  assert.equal(h.byId('day').value, 'Friday');
+  assert.match(h.byId('saved').textContent, /Friday/);
+  assert.equal(h.focused(), 'save');
+
+  await h.byId('sample-audio').click();
+  await settle();
+  assert.equal(h.byId('day').value, '');
+  assert.equal(h.byId('saved').textContent, '');
+  assert.equal(h.focused(), 'transcript');
+});
+
+test('a failed sample download does not interrupt newer edits', async () => {
+  const h = harness(null, () => ({ok: false}));
+  const pending = h.byId('sample-audio').click();
+  h.byId('time').input('5 pm');
+  await pending;
+  assert.equal(h.status.textContent, '');
+  assert.equal(h.byId('time').value, '5 pm');
+  assert.deepEqual(h.requests, ['/sample-hi.wav']);
 });

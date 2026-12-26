@@ -7,6 +7,8 @@ const sampleText = "बाल कटवाना है, गुरुवार �
 let recording = null;
 let audioContext = null;
 let inputVersion = 0;
+// Manual edits supersede a pending draft without canceling audio transcription.
+let reviewEdits = 0;
 
 function announce(text, error = false) {
   by("status").textContent = text;
@@ -62,8 +64,9 @@ function invalidateReview() {
   return inputVersion;
 }
 
-async function transcribe(blob, fromSample = false) {
-  const version = invalidateReview();
+async function transcribe(blob, {fromSample = false, edits = reviewEdits} = {}) {
+  // A sample download may have started before the user saved a new draft.
+  const version = edits === reviewEdits ? invalidateReview() : inputVersion;
   announce("Turning your audio into text on the BolSalon server…");
   try {
     const bytes = fromSample ? await blob.arrayBuffer() : await convert(blob);
@@ -77,7 +80,7 @@ async function transcribe(blob, fromSample = false) {
     transcript.value = result.transcript;
     announce((fromSample ? "Synthetic sample transcribed. " : "Recording transcribed. ") +
       "Check the words, then extract the preferred slot.");
-    transcript.focus();
+    if (edits === reviewEdits) transcript.focus();
   } catch (error) {
     if (version === inputVersion) announce(error.message || "Could not read audio.", true);
   }
@@ -154,13 +157,14 @@ by("audio-file").addEventListener("change", (event) => {
 
 by("sample-audio").addEventListener("click", async () => {
   const version = ++inputVersion;
+  const edits = reviewEdits;
   try {
     const result = await fetch("/sample-hi.wav");
     if (!result.ok) throw new Error("Sample audio unavailable. You can record or use sample text.");
     const audio = await result.blob();
-    if (inputVersion === version) void transcribe(audio, true);
+    if (inputVersion === version) void transcribe(audio, {fromSample: true, edits});
   } catch (error) {
-    if (inputVersion === version) announce(error.message, true);
+    if (inputVersion === version && edits === reviewEdits) announce(error.message, true);
   }
 });
 
@@ -179,9 +183,11 @@ by("extract").addEventListener("click", async () => {
     return;
   }
   const version = invalidateReview();
+  const edits = reviewEdits;
+  const isCurrent = () => version === inputVersion && edits === reviewEdits;
   try {
     const result = await request("/api/draft", "application/json", JSON.stringify({text}));
-    if (version !== inputVersion) return;
+    if (!isCurrent()) return;
     fields.forEach((field) => { by(field).value = result.draft[field] || ""; });
     const blanks = fields.filter((field) => !by(field).value);
     by("warnings").textContent = blanks.length ? "Some details are missing or unclear. Leave them blank or ask the customer." :
@@ -189,12 +195,16 @@ by("extract").addEventListener("click", async () => {
     announce("Draft extracted. Review the fields before you save.");
     by("service").focus();
   } catch (error) {
-    if (version === inputVersion) announce(error.message, true);
+    if (isCurrent()) announce(error.message, true);
   }
 });
 
-fields.forEach((name) => by(name).addEventListener("input", () => { by("saved").textContent = ""; }));
 let savedDraft = null;
+fields.forEach((name) => by(name).addEventListener("input", () => {
+  ++reviewEdits;
+  savedDraft = null;
+  by("saved").textContent = "";
+}));
 by("save").addEventListener("click", () => {
   const values = Object.fromEntries(fields.map((name) => [name, by(name).value.trim()]));
   if (!Object.values(values).some(Boolean)) {
