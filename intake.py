@@ -43,6 +43,7 @@ _PERIOD_RULES = _rules((
     (r"evening|शाम|shaam|sham", "शाम"),
     (r"night|रात|raat", "रात"),
 ))
+_PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _EXPLICIT_HOUR = re.compile(
     rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
@@ -145,6 +146,34 @@ def _slot_words(text, before, after):
     return [word for word in gap if word not in _SLOT_PARTICLES]
 
 
+def _group_clock_periods(text, matches):
+    """Treat '6 pm Saturday evening' as a clock with a trailing qualifier."""
+    grouped = []
+    for match in matches:
+        grouped.append(match)
+        if len(grouped) < 3 or match.key != "time" or match.value not in _PERIODS:
+            continue
+        clock, day, period = grouped[-3:]
+        if clock.key != "time" or day.key != "day":
+            continue
+        if _slot_words(text, clock, day) or _slot_words(text, day, period):
+            continue
+        # A clock already attached to the preceding day cannot qualify
+        # the next one, e.g. "Friday at 5 pm Saturday evening".
+        if len(grouped) >= 4 and grouped[-4].key == "day" and not _slot_words(text, grouped[-4], clock):
+            continue
+        if not _EXPLICIT_HOUR.fullmatch(text[clock.start:clock.end]):
+            continue
+        # A matching period retains the exact clock. Leave conflicting
+        # cues blank so a user can confirm the intended time.
+        value = clock.value if clock.value.startswith(period.value + " ") else ""
+        grouped[-3:] = [
+            _Match(clock.start, clock.end, "time", value),
+            _Match(day.start, period.end, "day", day.value),
+        ]
+    return grouped
+
+
 def parse_transcript(text: str) -> dict:
     """Return three reviewable requested fields, not availability or a booking.
 
@@ -165,7 +194,7 @@ def parse_transcript(text: str) -> dict:
     _add_matches(text, "time", _PERIOD_RULES, candidates)
     _add_explicit_times(text, candidates)
 
-    chosen = _nonoverlap(candidates)
+    chosen = _group_clock_periods(text, _nonoverlap(candidates))
     skip_next = False
     previous = None
     slot_values = {}
