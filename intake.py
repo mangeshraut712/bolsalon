@@ -84,6 +84,13 @@ def _add_matches(text, key, rules, result):
             result.append(_Match(match.start(), match.end(), key, label))
 
 
+def _pm_period(hour):
+    """Use the same dayparts for PM labels and 24-hour clocks."""
+    if 4 <= hour % 12 < 9:
+        return "शाम"
+    return "रात" if hour % 12 >= 9 else "दोपहर"
+
+
 def _clock_value(part, period_text):
     """Normalize one reading of a clock match, keeping invalid inputs unknown."""
     cue = bool(period_text or part["at"] or part["suffix"])
@@ -112,8 +119,7 @@ def _clock_value(part, period_text):
     ):
         return ""
     if not period:
-        period = {"am": "सुबह", "pm": "शाम" if hour >= 4 and hour < 9 else
-                  "रात" if 9 <= hour <= 11 else "दोपहर"}.get(suffix, "")
+        period = {"am": "सुबह", "pm": _pm_period(hour)}.get(suffix, "")
     shown = str(hour) if minute is None else f"{hour}:{minute:02d}"
     return f"{period} {shown} बजे".strip()
 
@@ -146,6 +152,21 @@ def _slot_words(text, before, after):
     return [word for word in gap if word not in _SLOT_PARTICLES]
 
 
+def _qualify_clock(value, period):
+    """Apply a trailing daypart without overwriting explicit or conflicting cues."""
+    if not value:
+        return ""
+    first = value.split()[0]
+    if first in _PERIODS:
+        return value if first == period else ""
+    hour = int(first.split(":")[0])
+    if 1 <= hour <= 12:
+        return f"{period} {value}"
+    # Retain the original 24-hour notation, including minutes.
+    expected = "रात" if hour == 0 else _pm_period(hour)
+    return value if period == expected else ""
+
+
 def _group_clock_periods(text, matches):
     """Treat '6 pm Saturday evening' as a clock with a trailing qualifier."""
     grouped = []
@@ -166,7 +187,7 @@ def _group_clock_periods(text, matches):
             continue
         # A matching period retains the exact clock. Leave conflicting
         # cues blank so a user can confirm the intended time.
-        value = clock.value if clock.value.startswith(period.value + " ") else ""
+        value = _qualify_clock(clock.value, period.value)
         grouped[-3:] = [
             _Match(clock.start, clock.end, "time", value),
             _Match(day.start, period.end, "day", day.value),

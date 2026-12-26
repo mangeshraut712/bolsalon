@@ -98,6 +98,25 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut 5 pm Friday or 6 pm Friday evening", "हेयरकट", "शुक्रवार")
         self.fields("Haircut 5 pm Friday or 5 pm Friday morning", "हेयरकट", "शुक्रवार")
 
+    def test_trailing_period_qualifies_unlabeled_clocks(self):
+        for text in ("Haircut at 5 Friday evening", "हेयरकट ५ बजे शुक्रवार शाम",
+                     "Haircut 5 baje shukravar shaam"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut at 5.30 Friday evening", "हेयरकट", "शुक्रवार", "शाम 5:30 बजे")
+        self.fields("Haircut 5 pm Friday or at 5 Saturday evening", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Haircut at 5 Friday morning or at 5 Friday evening", "हेयरकट", "शुक्रवार")
+
+    def test_trailing_period_preserves_compatible_24_hour_times(self):
+        for clock, period in (("0:30", "night"), ("13:15", "afternoon"),
+                              ("17:30", "evening"), ("21:00", "night")):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut {clock} Friday {period}", "हेयरकट", "शुक्रवार", clock + " बजे")
+        self.fields("हेयरकट १७ बजे शुक्रवार शाम", "हेयरकट", "शुक्रवार", "17 बजे")
+        self.fields("Haircut 17:30 Friday or 17:30 Saturday evening", "हेयरकट", "", "17:30 बजे")
+        self.fields("Haircut 17:30 Friday morning", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut 5 am Friday evening", "हेयरकट", "शुक्रवार")
+
     def test_trailing_period_does_not_swallow_a_correction(self):
         self.fields("Haircut Friday at 5 pm Saturday evening", "हेयरकट", "शनिवार", "शाम")
         self.fields("Haircut Friday 5 pm or 6 pm, actually Saturday evening",
