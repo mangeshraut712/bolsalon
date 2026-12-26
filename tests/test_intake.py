@@ -71,6 +71,21 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday morning, actually Saturday evening",
                     "हेयरकट", "शनिवार", "शाम")
 
+    def test_complete_slot_after_alternative_replaces_both_fields(self):
+        for text in ("Haircut Friday at 5 pm or 6 pm, Saturday at 7 pm",
+                     "Haircut Friday 5 pm or 6 pm Saturday 7 pm",
+                     "Haircut 5 pm Friday or Saturday, 7 pm on Saturday"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट", "शनिवार", "शाम 7 बजे")
+        self.fields("हेयरकट शुक्रवार सुबह या शाम, शनिवार को सुबह",
+                    "हेयरकट", "शनिवार", "सुबह")
+
+    def test_explicit_choices_with_a_shared_field_are_not_corrections(self):
+        self.fields("Haircut Friday at 5 pm or 6 pm Saturday", "हेयरकट")
+        self.fields("Haircut Friday 5 pm or 6 pm Saturday or 7 pm Monday", "हेयरकट")
+        self.fields("Haircut Friday at 5 pm or 6 pm, not Saturday at 7 pm",
+                    "हेयरकट", "शुक्रवार")
+
     def test_explicit_correction_after_alternatives_still_wins(self):
         self.fields("Haircut Friday or Saturday, actually Monday evening",
                     "हेयरकट", "सोमवार", "शाम")

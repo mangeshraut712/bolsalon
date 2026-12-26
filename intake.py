@@ -140,6 +140,11 @@ def _nonoverlap(candidates):
     return chosen
 
 
+def _slot_words(text, before, after):
+    gap = text[before.end:after.start].replace(",", " ").split()
+    return [word for word in gap if word not in _SLOT_PARTICLES]
+
+
 def parse_transcript(text: str) -> dict:
     """Return three reviewable requested fields, not availability or a booking.
 
@@ -197,13 +202,18 @@ def parse_transcript(text: str) -> dict:
             # Compare each field across adjacent choices. Friday or Saturday
             # evening has one time, while Friday morning or Saturday evening has two.
             if previous is not None:
-                gap = text[previous.end:candidate.start].replace(",", " ").split()
-                words = [word for word in gap if word not in _SLOT_PARTICLES]
-                # A choice can start with either field. A repeated field
-                # without "or" starts a correction, not another alternative.
+                words = _slot_words(text, previous, candidate)
+                # In "Friday 5 pm or 6 pm, Saturday 7 pm", Saturday belongs
+                # to the complete correction, not to the preceding 6 pm.
+                starts_correction = (
+                    candidate.key != previous.key
+                    and following is not None
+                    and following.key == previous.key
+                    and not _slot_words(text, candidate, following)
+                )
                 if len(words) == 1 and words[0] in _ALTERNATIVES:
                     current_slot.clear()
-                elif candidate.key in current_slot or words:
+                elif candidate.key in current_slot or words or starts_correction:
                     current_slot.clear()
                     slot_values.clear()
             current_slot.add(candidate.key)
