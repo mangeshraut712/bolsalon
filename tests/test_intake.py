@@ -117,6 +117,24 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut 17:30 Friday morning", "हेयरकट", "शुक्रवार")
         self.fields("Haircut 5 am Friday evening", "हेयरकट", "शुक्रवार")
 
+    def test_denied_clock_with_trailing_daypart_withdraws_both_fields(self):
+        for text in ("हेयरकट ५ बजे शुक्रवार शाम नहीं।",
+                     "Haircut 5 baje shukravar shaam nahi",
+                     "Haircut 17:30 on Friday evening nahin",
+                     "Haircut not at 5 Friday evening",
+                     "Haircut Friday at 5 pm, not 5 pm Friday evening"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट")
+
+    def test_denied_clock_with_trailing_daypart_keeps_other_slots(self):
+        for text in ("Haircut 5 pm Friday 6 pm Saturday evening nahi",
+                     "Haircut 5 pm Friday, 6 pm Saturday evening nahi",
+                     "Haircut Friday at 5 pm, 6 pm Friday evening nahi",
+                     "Haircut Friday at 5 pm, not 5 pm Saturday evening",
+                     "Haircut at 6 Saturday evening nahi, Friday at 5 pm"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
     def test_trailing_period_does_not_swallow_a_correction(self):
         self.fields("Haircut Friday at 5 pm Saturday evening", "हेयरकट", "शनिवार", "शाम")
         self.fields("Haircut Friday 5 pm or 6 pm, actually Saturday evening",
@@ -160,6 +178,26 @@ class IntakeTest(unittest.TestCase):
 
     def test_negated_values_do_not_infer(self):
         self.fields("Not threading, not Friday.", "", "", "")
+
+    def test_denied_time_first_slot_does_not_replace_the_requested_day(self):
+        for text in ("Haircut 5 pm Friday, not 6 pm Saturday",
+                     "Haircut 5 pm Friday, not 5 pm on Saturday",
+                     "Haircut 5 pm Friday, not 6 pm Friday",
+                     "हेयरकट शाम ५ बजे शुक्रवार, शाम ६ बजे शनिवार नहीं"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut 5 pm Friday, not 5 pm on Friday", "हेयरकट")
+        self.fields("Haircut not 6 pm Saturday", "हेयरकट")
+        self.fields("Haircut not 6 pm, Friday morning", "हेयरकट", "शुक्रवार", "सुबह")
+        self.fields("Haircut not 6 pm, Friday evening", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("Haircut at 5, Friday evening", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut not 6 pm, Saturday at 5 pm", "हेयरकट", "शनिवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm or 6 pm, not 7 pm Monday",
+                    "हेयरकट", "शुक्रवार")
+
+    def test_time_already_bound_to_a_day_is_not_part_of_the_denial(self):
+        self.fields("हेयरकट शुक्रवार शाम ५ बजे शनिवार नहीं",
+                    "हेयरकट", "शुक्रवार", "शाम 5 बजे")
 
     def test_negated_day_and_time_pair(self):
         self.fields("Haircut Friday evening, not Saturday morning",

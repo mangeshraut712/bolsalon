@@ -65,6 +65,7 @@ _PREFIX_NEGATIVE = re.compile(r"(?:^|[\s,;।])(?:not|मत)\s*$")
 # Same word set as _word(): the danda (U+0964) ends a sentence, it is not part of the word
 _POSTFIX_NEGATIVE = re.compile(r"^\s*(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
 _DAY_TIME_GAP = re.compile(r"\s*(?:को\s+)?")
+_TIME_DAY_GAP = re.compile(r"\s*(?:on\s+)?")
 _SLOT_PARTICLES = {"on", "at", "को", "ko"}
 _ALTERNATIVES = {"or", "या", "ya"}
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -167,6 +168,17 @@ def _qualify_clock(value, period):
     return value if period == expected else ""
 
 
+def _attached_to_day(text, matches, index):
+    """A preceding day can own the clock unless it already has a time."""
+    if index < 1 or matches[index - 1].key != "day":
+        return False
+    day = matches[index - 1]
+    if not _DAY_TIME_GAP.fullmatch(text[day.end:matches[index].start]):
+        return False
+    return not (index >= 2 and matches[index - 2].key == "time"
+                and _TIME_DAY_GAP.fullmatch(text[matches[index - 2].end:day.start]))
+
+
 def _group_clock_periods(text, matches):
     """Treat '6 pm Saturday evening' as a clock with a trailing qualifier."""
     grouped = []
@@ -179,9 +191,13 @@ def _group_clock_periods(text, matches):
             continue
         if _slot_words(text, clock, day) or _slot_words(text, day, period):
             continue
+        # A rejected clock before a comma must leave the correction intact.
+        if (_PREFIX_NEGATIVE.search(text[:clock.start])
+                and not _TIME_DAY_GAP.fullmatch(text[clock.end:day.start])):
+            continue
         # A clock already attached to the preceding day cannot qualify
         # the next one, e.g. "Friday at 5 pm Saturday evening".
-        if len(grouped) >= 4 and grouped[-4].key == "day" and not _slot_words(text, grouped[-4], clock):
+        if _attached_to_day(text, grouped, len(grouped) - 3):
             continue
         if not _EXPLICIT_HOUR.fullmatch(text[clock.start:clock.end]):
             continue
@@ -193,6 +209,26 @@ def _group_clock_periods(text, matches):
             _Match(day.start, period.end, "day", day.value),
         ]
     return grouped
+
+
+def _denied_slot(text, matches, index):
+    """Return the rejected day and time together, in either spoken order."""
+    first, second = matches[index:index + 2]
+    if {first.key, second.key} != {"day", "time"}:
+        return None
+    if not (_PREFIX_NEGATIVE.search(text[:first.start])
+            or _POSTFIX_NEGATIVE.match(text[second.end:])):
+        return None
+    if first.key == "day":
+        if _DAY_TIME_GAP.fullmatch(text[first.end:second.start]):
+            return first, second
+        return None
+    # In "Friday 5 pm Saturday nahi", 5 pm already belongs to Friday.
+    if _attached_to_day(text, matches, index):
+        return None
+    if _TIME_DAY_GAP.fullmatch(text[first.end:second.start]):
+        return second, first
+    return None
 
 
 def parse_transcript(text: str) -> dict:
@@ -225,22 +261,14 @@ def parse_transcript(text: str) -> dict:
             skip_next = False
             continue
         following = chosen[i + 1] if i + 1 < len(chosen) else None
-        # Deny an adjacent weekday/time phrase as a whole. Matching only its
-        # time must not withdraw the same time requested for a different day.
-        if candidate.key == "day" and following and following.key == "time":
-            if _DAY_TIME_GAP.fullmatch(text[candidate.end:following.start]):
-                denied = (
-                    _PREFIX_NEGATIVE.search(text[:candidate.start])
-                    or _POSTFIX_NEGATIVE.match(text[following.end:])
-                )
-                if denied:
-                    # Only a fully specified slot can retract a previous booking.
-                    if (candidate.value and following.value
-                            and draft["day"] == candidate.value
-                            and draft["time"] == following.value):
-                        draft["day"] = draft["time"] = ""
-                    skip_next = True
-                    continue
+        denied = _denied_slot(text, chosen, i) if following else None
+        if denied:
+            day, clock = denied
+            # Sharing just one field does not retract a different appointment.
+            if day.value and clock.value and (draft["day"], draft["time"]) == (day.value, clock.value):
+                draft["day"] = draft["time"] = ""
+            skip_next = True
+            continue
         prefix = bool(_PREFIX_NEGATIVE.search(text[:candidate.start]))
         suffix = bool(_POSTFIX_NEGATIVE.match(text[candidate.end:]))
         if prefix or suffix:
