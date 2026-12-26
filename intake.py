@@ -173,9 +173,9 @@ def parse_transcript(text: str) -> dict:
                     or _POSTFIX_NEGATIVE.match(text[following.end:])
                 )
                 if denied:
-                    # Empty labels such as "day after tomorrow" or "कल" are unspecified,
-                    # so they must not retract an earlier time that had no recognized day.
-                    if (candidate.value and draft["day"] == candidate.value
+                    # Only a fully specified slot can retract a previous booking.
+                    if (candidate.value and following.value
+                            and draft["day"] == candidate.value
                             and draft["time"] == following.value):
                         draft["day"] = draft["time"] = ""
                     skip_next = True

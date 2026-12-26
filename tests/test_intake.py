@@ -38,6 +38,10 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut afternoon at 12 pm", "हेयरकट", "", "दोपहर 12 बजे")
         self.fields("हेयरकट सुबह ५ am", "हेयरकट", "", "सुबह 5 बजे")
 
+    def test_denying_an_ambiguous_time_preserves_the_day(self):
+        self.fields("Haircut Friday, not Friday morning at 5 pm", "हेयरकट", "शुक्रवार")
+        self.fields("हेयरकट शुक्रवार, शुक्रवार शाम को ५ a.m. नहीं", "हेयरकट", "शुक्रवार")
+
     def test_ambiguous_hindi_kal(self):
         self.fields("कल हेयरकट", "हेयरकट")
 
