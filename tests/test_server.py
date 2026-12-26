@@ -55,6 +55,12 @@ class ServerContract(unittest.TestCase):
             ctx.exception.close()
         self.assertEqual(self.seen, [])
 
+    def test_draft_does_not_choose_between_spoken_days(self):
+        payload = json.dumps({"text": "हेयरकट शुक्रवार या शनिवार शाम"}).encode()
+        with self.post("/api/draft", payload, "application/json") as response:
+            self.assertEqual(json.load(response)["draft"],
+                             {"service": "हेयरकट", "day": "", "time": "शाम"})
+
     def test_parse_rejects_unexpected_fields(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self.post("/api/draft", b'{"text":"hi","customer":"not allowed"}', "application/json")

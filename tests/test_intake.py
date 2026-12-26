@@ -24,6 +24,27 @@ class IntakeTest(unittest.TestCase):
         self.fields("Monday morning for facial, actually threading Friday evening",
                     "थ्रेडिंग", "शुक्रवार", "शाम")
 
+    def test_day_alternatives_keep_the_shared_time(self):
+        self.fields("Haircut Friday or Saturday at 5 pm", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("हेयरकट शुक्रवार या शनिवार शाम", "हेयरकट", "", "शाम")
+        self.fields("Facial Monday or Tuesday or Friday", "फेशियल")
+        self.fields("Haircut Friday or शुक्रवार at 5 pm", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_time_alternatives_keep_the_day(self):
+        self.fields("Haircut Friday at 5 pm or 6 pm", "हेयरकट", "शुक्रवार")
+        self.fields("फेशियल सोमवार को सुबह या शाम", "फेशियल", "सोमवार")
+
+    def test_alternative_slots_only_keep_matching_fields(self):
+        self.fields("Haircut Friday morning or Saturday evening", "हेयरकट")
+        self.fields("हेयरकट सोमवार सुबह या मंगलवार सुबह", "हेयरकट", "", "सुबह")
+        self.fields("Haircut Friday morning or Friday evening", "हेयरकट", "शुक्रवार")
+
+    def test_explicit_correction_after_alternatives_still_wins(self):
+        self.fields("Haircut Friday or Saturday, actually Monday evening",
+                    "हेयरकट", "सोमवार", "शाम")
+        self.fields("Haircut Friday morning or evening, actually 5 pm",
+                    "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
     def test_today_and_hindi_digits(self):
         self.fields("आज शाम ५:३० बजे बालों का रंग करवाना है", "हेयर कलर", "आज", "शाम 5:30 बजे")
 

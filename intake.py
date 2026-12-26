@@ -63,6 +63,8 @@ _BOOKING = _word(
 _PREFIX_NEGATIVE = re.compile(r"(?:^|[\s,;।])(?:not|मत)\s*$")
 # Same word set as _word(): the danda (U+0964) ends a sentence, it is not part of the word
 _POSTFIX_NEGATIVE = re.compile(r"^\s*(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
+_DAY_TIME_GAP = re.compile(r"\s*(?:को\s+)?")
+_ALTERNATIVE = re.compile(r"\s*,?\s*(?:or|या)\s*")
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -159,6 +161,8 @@ def parse_transcript(text: str) -> dict:
 
     chosen = _nonoverlap(candidates)
     skip_next = False
+    previous = None
+    slot_values = {}
     for i, candidate in enumerate(chosen):
         if skip_next:
             skip_next = False
@@ -167,7 +171,7 @@ def parse_transcript(text: str) -> dict:
         # Deny an adjacent weekday/time phrase as a whole. Matching only its
         # time must not withdraw the same time requested for a different day.
         if candidate.key == "day" and following and following.key == "time":
-            if re.fullmatch(r"\s*(?:को\s+)?", text[candidate.end:following.start]):
+            if _DAY_TIME_GAP.fullmatch(text[candidate.end:following.start]):
                 denied = (
                     _PREFIX_NEGATIVE.search(text[:candidate.start])
                     or _POSTFIX_NEGATIVE.match(text[following.end:])
@@ -185,6 +189,19 @@ def parse_transcript(text: str) -> dict:
         if prefix or suffix:
             if draft[candidate.key] == candidate.value:
                 draft[candidate.key] = ""
+        elif candidate.key == "service":
+            draft["service"] = candidate.value
         else:
-            draft[candidate.key] = candidate.value
+            # Compare each field across adjacent choices. Friday or Saturday
+            # evening has one time, while Friday morning or Saturday evening has two.
+            if previous is not None:
+                gap = text[previous.end:candidate.start]
+                same_slot = (previous.key == "day" and candidate.key == "time"
+                             and _DAY_TIME_GAP.fullmatch(gap))
+                if not same_slot and not _ALTERNATIVE.fullmatch(gap):
+                    slot_values.clear()
+            values = slot_values.setdefault(candidate.key, set())
+            values.add(candidate.value)
+            draft[candidate.key] = candidate.value if len(values) == 1 else ""
+            previous = candidate
     return draft
