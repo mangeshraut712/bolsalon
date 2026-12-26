@@ -63,9 +63,9 @@ _BOOKING = _word(
 )
 _PREFIX_NEGATIVE = re.compile(r"(?:^|[\s,;।])(?:not|मत)\s*$")
 # Same word set as _word(): the danda (U+0964) ends a sentence, it is not part of the word
-_POSTFIX_NEGATIVE = re.compile(r"^\s*(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
-_DAY_TIME_GAP = re.compile(r"\s*(?:को\s+)?")
-_TIME_DAY_GAP = re.compile(r"\s*(?:on\s+)?")
+_POSTFIX_NEGATIVE = re.compile(r"^\s*(?:(?:को|ko)\s+)?(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
+_DAY_TIME_GAP = re.compile(r"\s*(?:(?:को|ko|at)\s+)?")
+_TIME_DAY_GAP = re.compile(r"\s*(?:(?:on|को|ko)\s+)?")
 _SLOT_PARTICLES = {"on", "at", "को", "ko"}
 _ALTERNATIVES = {"or", "या", "ya"}
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
@@ -173,10 +173,15 @@ def _attached_to_day(text, matches, index):
     if index < 1 or matches[index - 1].key != "day":
         return False
     day = matches[index - 1]
-    if not _DAY_TIME_GAP.fullmatch(text[day.end:matches[index].start]):
+    if _slot_words(text, day, matches[index]):
         return False
-    return not (index >= 2 and matches[index - 2].key == "time"
-                and _TIME_DAY_GAP.fullmatch(text[matches[index - 2].end:day.start]))
+    if index < 2 or matches[index - 2].key != "time":
+        return True
+    prior = matches[index - 2]
+    # A comma can join a slot, but "not 6 pm, Friday" starts a correction.
+    if _slot_words(text, prior, day):
+        return True
+    return "," in text[prior.end:day.start] and bool(_PREFIX_NEGATIVE.search(text[:prior.start]))
 
 
 def _group_clock_periods(text, matches):

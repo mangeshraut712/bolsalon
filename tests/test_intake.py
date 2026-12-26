@@ -195,6 +195,40 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday 5 pm or 6 pm, not 7 pm Monday",
                     "हेयरकट", "शुक्रवार")
 
+    def test_ko_can_connect_or_follow_a_rejected_day(self):
+        for text in ("हेयरकट ५ बजे शुक्रवार को नहीं।",
+                     "Haircut 5 pm on Friday ko nahi",
+                     "Haircut 5 pm ko Friday nahi",
+                     "हेयरकट शाम ५ बजे को शुक्रवार नहीं",
+                     "Haircut not at 5 ko Friday evening",
+                     "Haircut Friday ko 5 pm nahi"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट")
+        self.fields("Haircut Friday 5 pm, 6 pm ko Saturday ko nahi",
+                    "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+        self.fields("Haircut not 6 pm Friday, 5 pm Friday evening",
+                    "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        for word in ("koala", "koi", "कोई"):
+            self.fields(f"Haircut 5 pm Friday {word} nahi", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_day_connectors_keep_clocks_with_their_original_day(self):
+        for gap in (", ", " ko ", " को ", " at "):
+            with self.subTest(gap=gap):
+                self.fields(f"Haircut Friday{gap}5 pm Saturday nahi",
+                            "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+                self.fields(f"Haircut Friday{gap}5 pm Saturday morning",
+                            "हेयरकट", "शनिवार", "सुबह")
+        self.fields("Haircut Friday at evening Saturday nahi", "हेयरकट", "शुक्रवार", "शाम")
+
+    def test_preceding_time_first_slot_is_already_complete(self):
+        for gap in (", ", " ko ", " को ", " on "):
+            with self.subTest(gap=gap):
+                self.fields(f"Haircut 5 pm{gap}Friday 6 pm Saturday nahi",
+                            "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+                self.fields(f"Haircut 5 pm{gap}Friday 6 pm Saturday evening nahi",
+                            "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
     def test_time_already_bound_to_a_day_is_not_part_of_the_denial(self):
         self.fields("हेयरकट शुक्रवार शाम ५ बजे शनिवार नहीं",
                     "हेयरकट", "शुक्रवार", "शाम 5 बजे")
