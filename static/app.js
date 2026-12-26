@@ -172,6 +172,8 @@ by("sample-text").addEventListener("click", () => {
   announce("Synthetic text loaded. No audio was used.");
 });
 
+// Manual edits supersede a pending draft without canceling audio transcription.
+let reviewEdits = 0;
 by("extract").addEventListener("click", async () => {
   const text = transcript.value.trim();
   if (!text) {
@@ -179,9 +181,11 @@ by("extract").addEventListener("click", async () => {
     return;
   }
   const version = invalidateReview();
+  const edits = reviewEdits;
+  const isCurrent = () => version === inputVersion && edits === reviewEdits;
   try {
     const result = await request("/api/draft", "application/json", JSON.stringify({text}));
-    if (version !== inputVersion) return;
+    if (!isCurrent()) return;
     fields.forEach((field) => { by(field).value = result.draft[field] || ""; });
     const blanks = fields.filter((field) => !by(field).value);
     by("warnings").textContent = blanks.length ? "Some details are missing or unclear. Leave them blank or ask the customer." :
@@ -189,12 +193,16 @@ by("extract").addEventListener("click", async () => {
     announce("Draft extracted. Review the fields before you save.");
     by("service").focus();
   } catch (error) {
-    if (version === inputVersion) announce(error.message, true);
+    if (isCurrent()) announce(error.message, true);
   }
 });
 
-fields.forEach((name) => by(name).addEventListener("input", () => { by("saved").textContent = ""; }));
 let savedDraft = null;
+fields.forEach((name) => by(name).addEventListener("input", () => {
+  ++reviewEdits;
+  savedDraft = null;
+  by("saved").textContent = "";
+}));
 by("save").addEventListener("click", () => {
   const values = Object.fromEntries(fields.map((name) => [name, by(name).value.trim()]));
   if (!Object.values(values).some(Boolean)) {
