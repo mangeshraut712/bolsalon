@@ -39,6 +39,38 @@ class IntakeTest(unittest.TestCase):
         self.fields("हेयरकट सोमवार सुबह या मंगलवार सुबह", "हेयरकट", "", "सुबह")
         self.fields("Haircut Friday morning or Friday evening", "हेयरकट", "शुक्रवार")
 
+    def test_time_first_alternative_slots(self):
+        self.fields("Haircut 5 pm Friday or 6 pm Saturday", "हेयरकट")
+        self.fields("Haircut 5 pm on Friday or 6 pm on Saturday", "हेयरकट")
+        self.fields("हेयरकट सुबह सोमवार या शाम मंगलवार", "हेयरकट")
+        self.fields("Haircut 5 pm Friday or 5 pm Saturday", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Haircut 5 pm Friday or Friday at 6 pm", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday at 5 pm or 6 pm Saturday", "हेयरकट")
+
+    def test_time_first_corrections_still_win(self):
+        self.fields("Haircut 5 pm Friday or 6 pm Saturday, actually 7 pm Monday",
+                    "हेयरकट", "सोमवार", "शाम 7 बजे")
+        self.fields("Haircut Friday morning Saturday evening", "हेयरकट", "शनिवार", "शाम")
+
+    def test_alternatives_with_particles(self):
+        for text in ("Haircut on Friday or on Saturday evening",
+                     "हेयरकट शुक्रवार को या शनिवार को शाम",
+                     "हेयरकट शुक्रवार को, या शनिवार को शाम",
+                     "Haircut shukravar ko ya shanivar ko shaam",
+                     "Haircut shukravar ya shanivar shaam"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट", "", "शाम")
+        self.fields("हेयरकट सोमवार को सुबह या शाम को", "हेयरकट", "सोमवार")
+        self.fields("Haircut 5 pm on Friday or on Saturday", "हेयरकट", "", "शाम 5 बजे")
+
+    def test_comma_inside_alternative_slot(self):
+        self.fields("Haircut Friday, morning or Saturday, evening", "हेयरकट")
+        self.fields("Haircut 5 pm, Friday or 6 pm, Saturday", "हेयरकट")
+        self.fields("Haircut on Friday, at 5 pm or on Saturday, at 5 pm",
+                    "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Haircut Friday morning, actually Saturday evening",
+                    "हेयरकट", "शनिवार", "शाम")
+
     def test_explicit_correction_after_alternatives_still_wins(self):
         self.fields("Haircut Friday or Saturday, actually Monday evening",
                     "हेयरकट", "सोमवार", "शाम")

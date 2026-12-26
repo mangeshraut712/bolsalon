@@ -64,7 +64,8 @@ _PREFIX_NEGATIVE = re.compile(r"(?:^|[\s,;।])(?:not|मत)\s*$")
 # Same word set as _word(): the danda (U+0964) ends a sentence, it is not part of the word
 _POSTFIX_NEGATIVE = re.compile(r"^\s*(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
 _DAY_TIME_GAP = re.compile(r"\s*(?:को\s+)?")
-_ALTERNATIVE = re.compile(r"\s*,?\s*(?:or|या)\s*")
+_SLOT_PARTICLES = {"on", "at", "को", "ko"}
+_ALTERNATIVES = {"or", "या", "ya"}
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -163,6 +164,7 @@ def parse_transcript(text: str) -> dict:
     skip_next = False
     previous = None
     slot_values = {}
+    current_slot = set()
     for i, candidate in enumerate(chosen):
         if skip_next:
             skip_next = False
@@ -195,11 +197,16 @@ def parse_transcript(text: str) -> dict:
             # Compare each field across adjacent choices. Friday or Saturday
             # evening has one time, while Friday morning or Saturday evening has two.
             if previous is not None:
-                gap = text[previous.end:candidate.start]
-                same_slot = (previous.key == "day" and candidate.key == "time"
-                             and _DAY_TIME_GAP.fullmatch(gap))
-                if not same_slot and not _ALTERNATIVE.fullmatch(gap):
+                gap = text[previous.end:candidate.start].replace(",", " ").split()
+                words = [word for word in gap if word not in _SLOT_PARTICLES]
+                # A choice can start with either field. A repeated field
+                # without "or" starts a correction, not another alternative.
+                if len(words) == 1 and words[0] in _ALTERNATIVES:
+                    current_slot.clear()
+                elif candidate.key in current_slot or words:
+                    current_slot.clear()
                     slot_values.clear()
+            current_slot.add(candidate.key)
             values = slot_values.setdefault(candidate.key, set())
             values.add(candidate.value)
             draft[candidate.key] = candidate.value if len(values) == 1 else ""
