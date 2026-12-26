@@ -103,23 +103,32 @@ record.addEventListener("click", async () => {
     stream = await navigator.mediaDevices.getUserMedia({audio: true});
     audioContext ||= new AudioContext();
     const chunks = [];
-    recording = new MediaRecorder(stream);
-    recording.addEventListener("dataavailable", (event) => { if (event.data.size) chunks.push(event.data); });
-    recording.addEventListener("stop", () => {
-      const mimeType = recording.mimeType;
+    const current = new MediaRecorder(stream);
+    recording = current;
+    // An error can be followed by dataavailable and stop. Release only this
+    // recording so a late event cannot reset a retry or send partial audio.
+    const release = () => {
+      if (recording !== current) return false;
       clearTimeout(recordingTimer);
-      stream.getTracks().forEach((track) => track.stop());
+      recordingTimer = null;
       recording = null;
+      stream.getTracks().forEach((track) => track.stop());
       record.classList.remove("active");
       record.textContent = "● Record Hindi";
-      void transcribe(new Blob(chunks, {type: mimeType}));
+      return true;
+    };
+    current.addEventListener("dataavailable", (event) => {
+      if (recording === current && event.data.size) chunks.push(event.data);
+    });
+    current.addEventListener("stop", () => {
+      if (!release()) return;
+      void transcribe(new Blob(chunks, {type: current.mimeType}));
     }, {once: true});
-    recording.addEventListener("error", () => {
-      stream.getTracks().forEach((track) => track.stop());
-      clearTimeout(recordingTimer);
+    current.addEventListener("error", () => {
+      if (!release()) return;
       announce("Could not record. Use an audio file or type.", true);
     }, {once: true});
-    recording.start();
+    current.start();
     record.textContent = "■ Stop recording";
     record.classList.add("active");
     announce("Recording now. Stop when you’re done.");
