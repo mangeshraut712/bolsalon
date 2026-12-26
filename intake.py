@@ -101,6 +101,12 @@ def _clock_value(part, period_text):
         label for pattern, label in _PERIOD_RULES
         if period_text and pattern.fullmatch(period_text)
     ), "")
+    # Consume contradictory cues together so the standalone period cannot
+    # silently win. Night may span midnight and is not tied to one meridiem.
+    if (period == "सुबह" and suffix == "pm") or (
+        period in ("दोपहर", "शाम") and suffix == "am"
+    ):
+        return ""
     if not period:
         period = {"am": "सुबह", "pm": "शाम" if hour >= 4 and hour < 9 else
                   "रात" if 9 <= hour <= 11 else "दोपहर"}.get(suffix, "")
@@ -117,7 +123,7 @@ def _add_explicit_times(text, candidates):
             # Preserve clocks such as "रात को 21:30" that were independently
             # valid before the connector attached a period's 12-hour rule.
             value = _clock_value(part, None)
-        if value:
+        if value is not None:
             candidates.append(_Match(match.start(), match.end(), "time", value))
 
 
@@ -167,9 +173,9 @@ def parse_transcript(text: str) -> dict:
                     or _POSTFIX_NEGATIVE.match(text[following.end:])
                 )
                 if denied:
-                    # Empty labels such as "day after tomorrow" or "कल" are unspecified,
-                    # so they must not retract an earlier time that had no recognized day.
-                    if (candidate.value and draft["day"] == candidate.value
+                    # Only a fully specified slot can retract a previous booking.
+                    if (candidate.value and following.value
+                            and draft["day"] == candidate.value
                             and draft["time"] == following.value):
                         draft["day"] = draft["time"] = ""
                     skip_next = True

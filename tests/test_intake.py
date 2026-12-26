@@ -30,6 +30,18 @@ class IntakeTest(unittest.TestCase):
     def test_english_tomorrow_and_pm(self):
         self.fields("Threading tomorrow at 5 pm", "थ्रेडिंग", "आने वाला कल", "शाम 5 बजे")
 
+    def test_conflicting_meridiem_leaves_time_for_review(self):
+        self.fields("Haircut Friday morning at 5 pm", "हेयरकट", "शुक्रवार")
+        self.fields("हेयरकट शुक्रवार शाम को ५ a.m.", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut at 6 pm, actually afternoon 2 am", "हेयरकट")
+        self.fields("Haircut morning 5 pm, actually 6 pm", "हेयरकट", "", "शाम 6 बजे")
+        self.fields("Haircut afternoon at 12 pm", "हेयरकट", "", "दोपहर 12 बजे")
+        self.fields("हेयरकट सुबह ५ am", "हेयरकट", "", "सुबह 5 बजे")
+
+    def test_denying_an_ambiguous_time_preserves_the_day(self):
+        self.fields("Haircut Friday, not Friday morning at 5 pm", "हेयरकट", "शुक्रवार")
+        self.fields("हेयरकट शुक्रवार, शुक्रवार शाम को ५ a.m. नहीं", "हेयरकट", "शुक्रवार")
+
     def test_ambiguous_hindi_kal(self):
         self.fields("कल हेयरकट", "हेयरकट")
 
