@@ -193,13 +193,21 @@ by("extract").addEventListener("click", async () => {
     announce("Record, upload, or type a request first.", true);
     return;
   }
-  const version = invalidateReview();
+  // Re-extracting the same transcript should replace the reviewed fields
+  // only after a complete response. A failed retry leaves them editable.
+  discardRecording();
+  const version = ++inputVersion;
   const edits = reviewEdits;
   const isCurrent = () => version === inputVersion && edits === reviewEdits;
   try {
     const result = await request("/api/draft", "application/json", JSON.stringify({text}));
     if (!isCurrent()) return;
-    fields.forEach((field) => { by(field).value = result.draft[field] || ""; });
+    if (!fields.every((field) => typeof result?.draft?.[field] === "string")) {
+      throw new Error("The draft response was incomplete. Please try again.");
+    }
+    savedDraft = null;
+    by("saved").textContent = "";
+    fields.forEach((field) => { by(field).value = result.draft[field]; });
     const blanks = fields.filter((field) => !by(field).value);
     by("warnings").textContent = blanks.length ? "Some details are missing or unclear. Leave them blank or ask the customer." :
       "Check the extracted service and preferred slot. This is not a booking.";
@@ -222,6 +230,7 @@ by("save").addEventListener("click", () => {
     by("saved").textContent = "Add at least one known detail before saving.";
     return;
   }
+  ++reviewEdits;
   savedDraft = values;
   const summary = fields.map((name) => savedDraft[name]).filter(Boolean).join(" · ");
   by("saved").textContent = "Draft saved in this tab: " + summary + ". Not booked or sent.";

@@ -312,3 +312,58 @@ test('an earlier sample cannot interrupt a newer microphone recording', async ()
   assert.deepEqual(h.requests, ['/sample-hi.wav', '/api/transcribe']);
   assert.equal(h.tracksStopped(), 1);
 });
+
+for (const [name, failure] of [
+  ['offline', async () => { throw new Error('Offline'); }],
+  ['server error', async () => ({ok: false, json: async () => ({error: 'Unavailable'})})],
+  ['incomplete response', async () => ({ok: true, json: async () => ({draft: {service: 'Trim'}})})],
+]) {
+  test(`a failed extraction (${name}) keeps the reviewed draft until a successful retry`, async () => {
+    const answers = [failure, async () => draftResponse];
+    const h = harness(() => answers.shift()());
+    h.transcript.input('Trim this weekend');
+    h.byId('day').input('Saturday');
+    h.byId('time').input('6 pm');
+    h.byId('save').click();
+    const saved = h.byId('saved').textContent;
+    await h.byId('extract').click();
+    assert.equal(h.byId('day').value, 'Saturday');
+    assert.equal(h.byId('time').value, '6 pm');
+    assert.equal(h.byId('saved').textContent, saved);
+    assert.ok(h.status.classList.contains('error'));
+    await h.byId('extract').click();
+    assert.equal(h.byId('day').value, 'Friday');
+    assert.equal(h.byId('time').value, '5 pm');
+    assert.equal(h.byId('saved').textContent, '');
+    assert.equal(h.focused(), 'service');
+  });
+}
+
+test('saving the current fields during extraction supersedes its response', async () => {
+  let finish;
+  const h = harness(() => new Promise(resolve => { finish = resolve; }));
+  h.transcript.input('Trim this weekend');
+  h.byId('day').input('Saturday');
+  const pending = h.byId('extract').click();
+  h.byId('save').click();
+  finish(draftResponse);
+  await pending;
+  assert.equal(h.byId('day').value, 'Saturday');
+  assert.match(h.byId('saved').textContent, /Saturday/);
+  assert.notEqual(h.focused(), 'service');
+});
+
+test('Clear during re-extraction leaves the old draft discarded', async () => {
+  let finish;
+  const h = harness(() => new Promise(resolve => { finish = resolve; }));
+  h.transcript.input('Trim Saturday');
+  h.byId('day').input('Saturday');
+  h.byId('save').click();
+  const pending = h.byId('extract').click();
+  h.clear.click();
+  finish(draftResponse);
+  await pending;
+  assert.equal(h.byId('day').value, '');
+  assert.equal(h.byId('saved').textContent, '');
+  assert.match(h.status.textContent, /Cleared/);
+});
