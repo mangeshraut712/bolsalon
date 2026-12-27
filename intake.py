@@ -115,6 +115,10 @@ def _clock_value(part, period_text):
         period in ("दोपहर", "शाम") and suffix == "am"
     ):
         return ""
+    # A late-night label cannot turn explicit morning hours into 21:00–23:59.
+    # Preserve midnight and the early hours that can still be called night.
+    if period == "रात" and suffix == "am" and _pm_period(hour) == "रात":
+        return ""
     # Resolve midnight and noon before comparing a trailing daypart.
     # A prefixed daypart must agree with the same reading.
     if hour == 12 and suffix in {"am", "pm"}:

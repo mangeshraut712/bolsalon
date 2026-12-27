@@ -146,6 +146,14 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut 17:30 Friday morning", "हेयरकट", "शुक्रवार")
         self.fields("Haircut 5 am Friday evening", "हेयरकट", "शुक्रवार")
 
+    def test_contradictory_night_cue_cannot_retract_an_evening_slot(self):
+        for clock in ("night 9 am", "9 am night", "रात ९ a.m."):
+            with self.subTest(clock=clock):
+                self.fields("Friday 21:00, not Friday " + clock, "", "शुक्रवार", "21:00 बजे")
+                self.fields("Friday 21:00 or Saturday " + clock)
+        self.fields("Friday 21:00, not Friday night 9 pm")
+        self.fields("Friday night 1 am", "", "शुक्रवार", "रात 1 बजे")
+
     def test_equivalent_clocks_withdraw_the_same_appointment(self):
         for text in ("Friday 5 pm, not Friday 17:00 evening",
                      "17:30 Friday, Friday 5:30 pm evening nahi",
