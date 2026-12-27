@@ -19,6 +19,8 @@ Run this from the repository root with Docker Compose running, then open http://
 
 Click **Record Hindi**, speak, and stop. Audio-file upload is another voice input. The **synthetic voice sample** goes through the real recognizer; **sample text** is a clearly separate keyboard fallback. Check the transcript before clicking **Extract preferred slot**. Edit any field, then **Save reviewed draft**. Edits to the draft take priority during recording, sample loading and extraction. Audio can still update the transcript. Typing a transcript, selecting a sample, uploading a file or starting extraction discards an unfinished microphone recording. Choose **Extract preferred slot** again to replace them with a fresh draft. This stores the draft in the current tab, not as a booking. Clear or refresh to discard it. **Clear** also stops an active recording and discards its audio. If the browser asks for microphone access after you clear, granting access will leave recording off. Clear cannot recall a request already sent to the server. Please do not enter names, phone numbers or addresses.
 
+If an audio file cannot be read, transcription fails, or no speech is recognized, the previous transcript and reviewed draft remain available. A successful transcription clears the old review unless you edited or saved it while waiting.
+
 The hosted competition demo processes submitted audio and text on Vercel. Use synthetic examples there. Its first voice request downloads the same hash-pinned Hindi model into temporary storage.
 
 ## Scope

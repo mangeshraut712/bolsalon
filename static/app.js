@@ -67,6 +67,7 @@ function discardRecording() {
 function invalidateReview() {
   discardRecording();
   ++inputVersion;
+  savedDraft = null;
   by("saved").textContent = "";
   fields.forEach((name) => { by(name).value = ""; });
   by("warnings").textContent = "Drafts never check availability or confirm appointments.";
@@ -75,17 +76,21 @@ function invalidateReview() {
 
 async function transcribe(blob, {fromSample = false, edits = reviewEdits} = {}) {
   // A recording or sample download may have started before the user saved a new draft.
-  const version = edits === reviewEdits ? invalidateReview() : inputVersion;
+  // Supersede older requests immediately, but keep the current review
+  // until a usable transcript actually replaces its source.
+  discardRecording();
+  const version = ++inputVersion;
   announce("Turning your audio into text on the BolSalon server…");
   try {
     const bytes = fromSample ? await blob.arrayBuffer() : await convert(blob);
     if (version !== inputVersion) return;
     const result = await request("/api/transcribe", "audio/wav", bytes);
     if (version !== inputVersion) return;
-    if (!result.transcript) {
+    if (typeof result?.transcript !== "string" || !result.transcript.trim()) {
       announce("No speech was recognized. Try again in a quieter spot or type below.", true);
       return;
     }
+    if (edits === reviewEdits) invalidateReview();
     transcript.value = result.transcript;
     announce((fromSample ? "Synthetic sample transcribed. " : "Recording transcribed. ") +
       "Check the words, then extract the preferred slot.");
@@ -222,12 +227,12 @@ by("save").addEventListener("click", () => {
     by("saved").textContent = "Add at least one known detail before saving.";
     return;
   }
+  ++reviewEdits;
   savedDraft = values;
   const summary = fields.map((name) => savedDraft[name]).filter(Boolean).join(" · ");
   by("saved").textContent = "Draft saved in this tab: " + summary + ". Not booked or sent.";
 });
 by("clear").addEventListener("click", () => {
-  savedDraft = null;
   invalidateReview();
   transcript.value = "";
   announce("Cleared. Any active recording was discarded.");
