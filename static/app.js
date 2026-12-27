@@ -180,7 +180,15 @@ by("audio-file").addEventListener("change", (event) => {
   if (file) void transcribe(file);
 });
 
+// A newer action can itself be superseded by a field edit. Retire the
+// previous status immediately, even when neither response will announce.
+function clearPreviousStatus() {
+  const status = by("status").textContent;
+  if (status && status !== discardNotice) announce("");
+}
+
 by("sample-audio").addEventListener("click", async () => {
+  clearPreviousStatus();
   discardRecording();
   const version = ++inputVersion;
   const edits = reviewEdits;
@@ -196,8 +204,7 @@ by("sample-audio").addEventListener("click", async () => {
 
 transcript.addEventListener("input", () => {
   // The discard notice still applies while the user continues typing.
-  const status = by("status").textContent;
-  if (status && status !== discardNotice) announce("");
+  clearPreviousStatus();
   invalidateReview();
 });
 by("sample-text").addEventListener("click", () => {
@@ -215,6 +222,7 @@ by("extract").addEventListener("click", async () => {
   }
   const version = invalidateReview();
   const edits = reviewEdits;
+  clearPreviousStatus();
   const isCurrent = () => version === inputVersion && edits === reviewEdits;
   try {
     const result = await request("/api/draft", "application/json", JSON.stringify({text}));

@@ -301,6 +301,25 @@ test('typing while recorded audio is processing retires the pending status', asy
   assert.equal(h.status.textContent, '');
 });
 
+test('a superseded audio conversion cannot leave progress stuck after a newer manual edit', async () => {
+  for (const action of ['extract', 'sample-audio']) {
+    const h = harness(() => ({ok: false, json: async () => ({error: 'old draft'})}), () => ({ok: false}));
+    h.transcript.input('Haircut');
+    await h.record.click();
+    await h.record.click();
+    assert.match(h.status.textContent, /Turning your audio/);
+    const pending = h.byId(action).click();
+    h.byId('day').input('Friday');
+    h.byId('save').click();
+    await pending;
+    await settle();
+    assert.equal(h.status.textContent, '', action);
+    assert.match(h.byId('saved').textContent, /Friday/);
+    assert.equal(h.transcript.value, 'Haircut');
+    assert.ok(!h.requests.includes('/api/transcribe'));
+  }
+});
+
 test('editing an extracted transcript clears its obsolete result and saved summary', async () => {
   const h = harness(() => draftResponse);
   h.transcript.input('Trim Friday');
