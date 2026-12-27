@@ -197,6 +197,22 @@ test('completing an extracted draft removes the missing detail warning', async (
   assert.deepEqual(h.requests, ['/api/draft']);
 });
 
+test('review guidance lists each remaining gap as staff correct the draft', async () => {
+  const h = harness(() => draftResponse);
+  h.transcript.input('Trim Friday at five');
+  await h.byId('extract').click();
+  const guidance = h.byId('warnings');
+  h.byId('time').input('');
+  h.byId('service').input('  ');
+  assert.match(guidance.textContent, /^Still missing: service, time\./);
+  h.byId('time').input('6 pm');
+  assert.match(guidance.textContent, /^Still missing: service\./);
+  h.byId('service').input('Cut');
+  assert.doesNotMatch(guidance.textContent, /Still missing:/);
+  assert.match(guidance.textContent, /not a booking/);
+  assert.deepEqual(h.requests, ['/api/draft']);
+});
+
 for (const field of ['service', 'day', 'time']) {
   test(`review guidance tracks corrections to ${field} and treats whitespace as missing`, async () => {
     const h = harness(() => draftResponse);
@@ -211,7 +227,7 @@ for (const field of ['service', 'day', 'time']) {
     assert.match(h.byId('saved').textContent, /Not booked or sent/);
     h.byId(field).input('Correction');
     assert.match(guidance.textContent, /not a booking/);
-    assert.doesNotMatch(guidance.textContent, /missing/);
+    assert.doesNotMatch(guidance.textContent, /Still missing:/);
     assert.equal(h.byId('saved').textContent, '');
     h.clear.click();
     assert.match(guidance.textContent, /never check availability/);
