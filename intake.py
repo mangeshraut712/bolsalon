@@ -120,7 +120,7 @@ def _clock_value(part, period_text):
     return f"{period} {shown} बजे".strip()
 
 
-def _add_explicit_times(text, candidates):
+def _add_explicit_times(text, candidates, slot_text):
     """Recognize a clock time only with an explicit time cue."""
     unknown = set()
     for match in _EXPLICIT_HOUR.finditer(text):
@@ -135,7 +135,7 @@ def _add_explicit_times(text, candidates):
                 # Stop at an existing field, even with no whitespace
                 # between it and the identifier ("Friday.ref123.5 pm").
                 boundary = max((m.end for m in candidates if m.end <= start), default=0)
-                while start > boundary and not text[start - 1].isspace() and text[start - 1] not in ",;।":
+                while start > boundary and not slot_text[start - 1].isspace() and text[start - 1] not in ",;।":
                     start -= 1
                 unknown.add(_Match(start, match.end(), "time", ""))
             continue
@@ -158,21 +158,33 @@ def _add_explicit_times(text, candidates):
 
     if not unknown:
         return
+    # A daypart belongs to its unclear clock, just as in "evening 5.3 pm".
+    # Services are recorded separately and do not split an appointment.
+    slots = []
+    for field in _nonoverlap([*candidates, *unknown]):
+        if slots:
+            left = slots[-1]
+            qualifies = (left in unknown and field.value in _PERIODS
+                         or field in unknown and left.value in _PERIODS)
+            if qualifies and not _slot_words(slot_text, left, field):
+                slots.pop()
+                field = _Match(left.start, field.end, "time", "")
+                unknown.add(field)
+        slots.append(field)
+
     # Check each choice boundary independently. A day-only option
     # between two clocks can have a different connector on each side.
-    slots = _group_clock_periods(text, _nonoverlap([*candidates, *unknown]))
+    slots = _group_clock_periods(slot_text, slots)
     options = set()
     for i, (left, right) in enumerate(zip(slots, slots[1:])):
-        if "service" in (left.key, right.key):
-            continue
-        words = _slot_words(text, left, right)
+        words = _slot_words(slot_text, left, right)
         if len(words) != 1 or words[0] not in _ALTERNATIVES:
             continue
         options.update((left, right))
         # The clock may be separated from the connector by its own day.
-        if left.key == "day" and i and not _slot_words(text, slots[i - 1], left):
+        if left.key == "day" and i and not _slot_words(slot_text, slots[i - 1], left):
             options.add(slots[i - 1])
-        if right.key == "day" and i + 2 < len(slots) and not _slot_words(text, right, slots[i + 2]):
+        if right.key == "day" and i + 2 < len(slots) and not _slot_words(slot_text, right, slots[i + 2]):
             options.add(slots[i + 2])
     candidates.extend(unknown & options)
 
@@ -188,11 +200,9 @@ def _nonoverlap(candidates):
 
 
 def _slot_words(text, before, after):
-    between = text[before.end:after.start]
-    if {before.key, after.key} == {"day", "time"}:
-        clock = before if before.key == "time" else after
-        if not clock.value and not between.strip(" .।,"):
-            return []
+    between = text[before.end:after.start].replace("(", " ").replace(")", " ")
+    if (before.key == "time" and not before.value) or (after.key == "time" and not after.value):
+        between = between.replace("।", " ").replace(".", " ")
     gap = between.replace(",", " ").split()
     # A party size after a daypart belongs to the first option. Keep
     # the connector visible in "शाम को 2 या Saturday 6 pm".
@@ -308,13 +318,25 @@ def parse_transcript(text: str) -> dict:
     if _PRICE.search(text) and not _BOOKING.search(text):
         return draft
 
+    # Keep service extraction independent of the order of days and times.
+    # Blank the span for slot comparisons without changing any offsets.
+    services = []
+    _add_matches(text, "service", _SERVICES, services)
+    chars = list(text)
+    for service in _nonoverlap(services):
+        chars[service.start:service.end] = " " * (service.end - service.start)
+        if _PREFIX_NEGATIVE.search(text[:service.start]) or _POSTFIX_NEGATIVE.match(text[service.end:]):
+            if draft["service"] == service.value:
+                draft["service"] = ""
+        else:
+            draft["service"] = service.value
+    slot_text = "".join(chars)
     candidates = []
-    _add_matches(text, "service", _SERVICES, candidates)
     _add_matches(text, "day", _DAYS, candidates)
     _add_matches(text, "time", _PERIOD_RULES, candidates)
-    _add_explicit_times(text, candidates)
+    _add_explicit_times(text, candidates, slot_text)
 
-    chosen = _group_clock_periods(text, _nonoverlap(candidates))
+    chosen = _group_clock_periods(slot_text, _nonoverlap(candidates))
     skip_next = False
     previous = None
     slot_values = {}
@@ -337,20 +359,18 @@ def parse_transcript(text: str) -> dict:
         if prefix or suffix:
             if draft[candidate.key] == candidate.value:
                 draft[candidate.key] = ""
-        elif candidate.key == "service":
-            draft["service"] = candidate.value
         else:
             # Compare each field across adjacent choices. Friday or Saturday
             # evening has one time, while Friday morning or Saturday evening has two.
             if previous is not None:
-                words = _slot_words(text, previous, candidate)
+                words = _slot_words(slot_text, previous, candidate)
                 # In "Friday 5 pm or 6 pm, Saturday 7 pm", Saturday belongs
                 # to the complete correction, not to the preceding 6 pm.
                 starts_correction = (
                     candidate.key != previous.key
                     and following is not None
                     and following.key == previous.key
-                    and not _slot_words(text, candidate, following)
+                    and not _slot_words(slot_text, candidate, following)
                 )
                 if len(words) == 1 and words[0] in _ALTERNATIVES:
                     current_slot.clear()

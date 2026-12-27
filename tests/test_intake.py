@@ -339,6 +339,24 @@ class IntakeTest(unittest.TestCase):
                 self.fields(f"Haircut {option} ya 6 pm", "हेयरकट", "शुक्रवार")
                 self.fields(f"Haircut {option}, actually 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
 
+    def test_service_and_daypart_do_not_hide_an_unclear_clock(self):
+        for option in ("Saturday haircut.ref123.5 pm", "हेयरकट।v१..५ बजे शनिवार",
+                       "Saturday haircut evening.ref2.5 pm", "Saturday शाम हेयरकट.ref2.5 pm"):
+            with self.subTest(option=option):
+                self.fields(f"Friday 6 pm or {option}", "हेयरकट")
+                self.fields(f"{option} या Friday 6 pm", "हेयरकट")
+                self.fields(f"{option}, actually Friday 6 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+        self.fields("Saturday 6 pm or haircut.ref123.5 pm", "हेयरकट", "शनिवार")
+        self.fields("Friday 6 pm or Saturday evening.ref123.5 pm morning")
+        self.fields("Haircut Friday 6 pm, not facial", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+
+    def test_parentheses_keep_clock_choices_together(self):
+        self.fields("Haircut Friday (5.3 pm) or Saturday 6 pm", "हेयरकट")
+        self.fields("Haircut (6 pm Friday) या Saturday (ref123.5 pm)", "हेयरकट")
+        self.fields("Haircut Friday 6 pm or Saturday (6 pm)", "हेयरकट", "", "शाम 6 बजे")
+        self.fields("Haircut Friday (5 pm) or Saturday 6 pm, actually Sunday 7 pm",
+                    "हेयरकट", "रविवार", "शाम 7 बजे")
+
     def test_dotted_clock_boundaries_preserve_independent_times(self):
         self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
         self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
