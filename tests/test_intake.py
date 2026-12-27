@@ -272,6 +272,17 @@ class IntakeTest(unittest.TestCase):
         self.fields("haircut at 5.305", "हेयरकट")
         self.fields("haircut at 5.30.2026", "हेयरकट")
 
+    def test_malformed_clock_does_not_choose_the_other_option(self):
+        for choices in ("5.3 pm or 6 pm", "6 pm or at 5.30:45 pm",
+                        "5:30.45 baje ya 6 baje", "६ बजे या ५.३ बजे"):
+            with self.subTest(choices=choices):
+                self.fields("Haircut Friday " + choices, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
+        self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
+        self.fields("Haircut Friday 1.at 5", "हेयरकट", "शुक्रवार", "5 बजे")
+        self.fields("Haircut Friday 6 pm, version 1.2 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+        self.fields("Haircut 5.3 pm or 6 pm, actually 7 pm", "हेयरकट", "", "शाम 7 बजे")
+
     def test_malformed_clocks_do_not_restart_after_a_decimal_point(self):
         for clock in ("5.3 pm", "5.7.26 pm", "5:30.45 pm", "5.30:45 pm",
                       "५.३ बजे", "५:३०.४५ बजे", "५.३०:४५ बजे"):
@@ -279,6 +290,9 @@ class IntakeTest(unittest.TestCase):
                 self.fields(f"Haircut Friday at {clock}", "हेयरकट", "शुक्रवार")
 
     def test_dotted_clock_boundaries_preserve_independent_times(self):
+        self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
+        self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
+        self.fields("Haircut Friday 1.at 5", "हेयरकट", "शुक्रवार", "5 बजे")
         self.fields("Haircut Friday 6 pm, version 1.2 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
         self.fields("Haircut Friday at 5.3 pm, actually 6.15 pm", "हेयरकट", "शुक्रवार", "शाम 6:15 बजे")
         self.fields("Haircut Friday.5:30 pm", "हेयरकट", "शुक्रवार", "शाम 5:30 बजे")

@@ -47,12 +47,16 @@ _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _EXPLICIT_HOUR = re.compile(
     # Never restart at the fractional part of a malformed number ("5.3 pm").
-    rf"(?<![0-9०-९]\.)(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
-    r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]{1,2})"
+    rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
+    r"(?:(?P<at>\bat)\s+)?(?<![0-9०-९]\.)(?P<hour>[0-9०-९]{1,2})"
     # Only one separator is allowed. A dotted minute needs a clock cue
     # in _clock_value. A final sentence period may follow either format.
     r"(?::(?P<minute>[0-9०-९]{2})|\.(?P<dot_minute>[0-9०-९]{2}))?(?!\.[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
+)
+_MALFORMED_CLOCK = re.compile(
+    r"(?<![\w०-९.:/-])[0-9०-९]{1,2}(?:[.:][0-9०-९]+)+"
+    r"\s*(?:बजे|baje|[ap]\.?m\.?)(?![\w०-९:/-])"
 )
 _PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितन[ाीे](?!\s*(?:बजे|baje))|दाम|भाव|खर्च|कीमत|क़ीमत")
 _BOOKING = _word(
@@ -135,6 +139,32 @@ def _add_explicit_times(text, candidates):
             value = _clock_value(part, None)
         if value is not None:
             candidates.append(_Match(match.start(), match.end(), "time", value))
+
+    # A malformed option in "5.3 pm Friday or 6 pm Saturday" is still
+    # a choice. Ignore unrelated numbers so they cannot erase a valid time.
+    unknown = {
+        _Match(m.start(), m.end(), "time", "")
+        for m in _MALFORMED_CLOCK.finditer(text)
+        if not _EXPLICIT_HOUR.fullmatch(m.group())
+    }
+    if not unknown:
+        return
+    slots = _nonoverlap([*candidates, *unknown])
+    previous_time = None
+    words = []
+    for index, slot in enumerate(slots):
+        if slot.key == "service":
+            previous_time = None
+            continue
+        if previous_time is not None:
+            words.extend(_slot_words(text, slots[index - 1], slot))
+            if slot.key == "day":
+                continue
+            if len(words) == 1 and words[0] in _ALTERNATIVES:
+                candidates.extend(unknown.intersection((previous_time, slot)))
+        if slot.key == "time":
+            previous_time = slot
+            words = []
 
 
 def _nonoverlap(candidates):
