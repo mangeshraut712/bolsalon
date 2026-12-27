@@ -331,6 +331,14 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday 6 pm or ref123..5", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
         self.fields("Haircut Friday ref123..5 pm, actually 6 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
 
+    def test_identifier_fragment_cannot_swallow_an_adjacent_day(self):
+        for option in ("Friday.ref123.5 pm", "शुक्रवार।v१..५ बजे", "id4.5:30...Friday"):
+            with self.subTest(option=option):
+                self.fields(f"Haircut {option} or Saturday 6 pm", "हेयरकट")
+                self.fields(f"Haircut 6 pm Saturday या {option}", "हेयरकट")
+                self.fields(f"Haircut {option} ya 6 pm", "हेयरकट", "शुक्रवार")
+                self.fields(f"Haircut {option}, actually 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
+
     def test_dotted_clock_boundaries_preserve_independent_times(self):
         self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
         self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")

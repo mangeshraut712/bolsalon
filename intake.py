@@ -132,7 +132,10 @@ def _add_explicit_times(text, candidates):
             # Keep the entire token at the choice boundary. A bare
             # reference number without a time cue is still unrelated.
             if part["suffix"] or ":" in match.group():
-                while start and not text[start - 1].isspace() and text[start - 1] not in ",;।":
+                # Stop at an existing field, even with no whitespace
+                # between it and the identifier ("Friday.ref123.5 pm").
+                boundary = max((m.end for m in candidates if m.end <= start), default=0)
+                while start > boundary and not text[start - 1].isspace() and text[start - 1] not in ",;।":
                     start -= 1
                 unknown.add(_Match(start, match.end(), "time", ""))
             continue
@@ -185,7 +188,12 @@ def _nonoverlap(candidates):
 
 
 def _slot_words(text, before, after):
-    gap = text[before.end:after.start].replace(",", " ").split()
+    between = text[before.end:after.start]
+    if {before.key, after.key} == {"day", "time"}:
+        clock = before if before.key == "time" else after
+        if not clock.value and not between.strip(" .।,"):
+            return []
+    gap = between.replace(",", " ").split()
     # A party size after a daypart belongs to the first option. Keep
     # the connector visible in "शाम को 2 या Saturday 6 pm".
     if (before.value in _PERIODS and len(gap) >= 3 and gap[0] == "को"
