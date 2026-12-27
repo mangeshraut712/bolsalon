@@ -56,7 +56,16 @@ async function convert(blob) {
   return pcmWav((await output.startRendering()).getChannelData(0));
 }
 
+function discardRecording() {
+  if (!recording) return;
+  const current = recording.recorder;
+  releaseRecording(recording);
+  if (current?.state === "recording") current.stop();
+  announce("Recording discarded. The new input takes priority.");
+}
+
 function invalidateReview() {
+  discardRecording();
   ++inputVersion;
   by("saved").textContent = "";
   fields.forEach((name) => { by(name).value = ""; });
@@ -65,7 +74,7 @@ function invalidateReview() {
 }
 
 async function transcribe(blob, {fromSample = false, edits = reviewEdits} = {}) {
-  // A sample download may have started before the user saved a new draft.
+  // A recording or sample download may have started before the user saved a new draft.
   const version = edits === reviewEdits ? invalidateReview() : inputVersion;
   announce("Turning your audio into text on the BolSalon server…");
   try {
@@ -112,7 +121,8 @@ record.addEventListener("click", async () => {
     announce("Microphone recording needs a supported browser on localhost or HTTPS. Use an audio file or type.", true);
     return;
   }
-  const session = {};
+  ++inputVersion;
+  const session = {edits: reviewEdits};
   recording = session;
   try {
     record.disabled = true;
@@ -131,7 +141,7 @@ record.addEventListener("click", async () => {
     });
     current.addEventListener("stop", () => {
       if (!releaseRecording(session)) return;
-      void transcribe(new Blob(chunks, {type: current.mimeType}));
+      void transcribe(new Blob(chunks, {type: current.mimeType}), {edits: session.edits});
     }, {once: true});
     current.addEventListener("error", () => {
       if (!releaseRecording(session)) return;
@@ -156,6 +166,7 @@ by("audio-file").addEventListener("change", (event) => {
 });
 
 by("sample-audio").addEventListener("click", async () => {
+  discardRecording();
   const version = ++inputVersion;
   const edits = reviewEdits;
   try {
@@ -217,11 +228,6 @@ by("save").addEventListener("click", () => {
 });
 by("clear").addEventListener("click", () => {
   savedDraft = null;
-  if (recording) {
-    const current = recording.recorder;
-    releaseRecording(recording);
-    if (current?.state === "recording") current.stop();
-  }
   invalidateReview();
   transcript.value = "";
   announce("Cleared. Any active recording was discarded.");
