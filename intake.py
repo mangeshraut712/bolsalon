@@ -44,6 +44,7 @@ _PERIOD_RULES = _rules((
     (r"night|रात|raat", "रात"),
 ))
 _EARLY_NIGHT_HOURS = {1, 2, 3}
+_LATE_NIGHT_HOURS = {7, 8, 9, 10, 11}
 _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _TRAILING_PERIOD = re.compile(rf"(?:{_PERIOD_PATTERN})\Z")
@@ -92,6 +93,17 @@ def _pm_period(hour):
     return "रात" if hour % 12 >= 9 else "दोपहर"
 
 
+def _compatible_period(hour, period):
+    """Compare a spoken daypart with the hour on a 24-hour clock."""
+    if hour == 0:
+        return period == "रात"
+    if hour < 12:
+        return period == "सुबह" or (hour in _EARLY_NIGHT_HOURS and period == "रात")
+    if hour == 12:
+        return period == "दोपहर"
+    return period in {"दोपहर", "शाम"} or (hour - 12 in _LATE_NIGHT_HOURS and period == "रात")
+
+
 def _clock_value(part, period_text):
     """Normalize one reading of a clock match, keeping invalid inputs unknown."""
     cue = bool(period_text or part["at"] or part["suffix"])
@@ -101,8 +113,7 @@ def _clock_value(part, period_text):
     hour = int(part["hour"].translate(_DIGITS))
     minute = int(minute_text.translate(_DIGITS)) if minute_text else None
     suffix = (part["suffix"] or "").replace(".", "")
-    uses_meridiem = suffix in ("am", "pm") or period_text is not None
-    if hour > (12 if uses_meridiem else 23) or (uses_meridiem and hour == 0):
+    if hour > 23 or (suffix in {"am", "pm"} and not 1 <= hour <= 12):
         return None
     if minute is not None and minute >= 60:
         return None
@@ -111,20 +122,18 @@ def _clock_value(part, period_text):
         if period_text and pattern.fullmatch(period_text)
     ), "")
     if suffix in {"am", "pm"}:
-        expected = _pm_period(hour) if suffix == "pm" else ("रात" if hour == 12 else "सुबह")
-        # Early morning can also be spoken as night, but "night 1 pm"
-        # must never be mistaken for "night 1 am".
-        if period == "रात":
-            if suffix == "am" and hour in _EARLY_NIGHT_HOURS:
-                expected = period
-            elif suffix == "pm" and 4 <= hour <= 11:
-                expected = period
-        elif suffix == "pm" and hour != 12 and period in {"दोपहर", "शाम"}:
-            # The spoken PM label can differ from our default split.
-            expected = period
-        if period and period != expected:
+        absolute_hour = hour % 12 + (12 if suffix == "pm" else 0)
+        if period and not _compatible_period(absolute_hour, period):
             return ""
-        period = expected
+        if not period:
+            period = _pm_period(hour) if suffix == "pm" else ("रात" if hour == 12 else "सुबह")
+    elif period and (hour == 0 or hour > 12):
+        # A daypart alone must not turn a party size or a decimal into a clock.
+        if not (part["at"] or part["minute"] or suffix):
+            return None
+        if not _compatible_period(hour, period):
+            return ""
+        period = ""
     shown = str(hour) if minute is None else f"{hour}:{minute:02d}"
     return f"{period} {shown} बजे".strip()
 
@@ -160,9 +169,6 @@ def _add_explicit_times(text, candidates, slot_text):
         value = None
         if len(part["hour"]) <= 2 and not part["malformed"]:
             value = _clock_value(part, part["period"])
-            if value is None and part["ko"]:
-                # A 24-hour reading can be valid without a 12-hour daypart.
-                value = _clock_value(part, None)
         if value is not None:
             candidates.append(_Match(match.start(), match.end() if value else unclear_end, "time", value))
         elif part["at"] or part["period"] or part["suffix"] or part["minute"] or ":" in match.group():
@@ -268,8 +274,7 @@ def _qualify_clock(value, period, clock_text):
     if 1 <= hour <= 12:
         return f"{period} {value}"
     # Retain the original 24-hour notation, including minutes.
-    expected = "रात" if hour == 0 else _pm_period(hour)
-    return value if period == expected else ""
+    return value if _compatible_period(hour, period) else ""
 
 
 def _attached_to_day(text, matches, index):
@@ -367,7 +372,8 @@ def _slot_key(key, value):
         hour = hour % 12 or 12
     if period == "रात" and hour in _EARLY_NIGHT_HOURS:
         period = "सुबह"
-    elif hour != 12 and period in {"दोपहर", "शाम", "रात"}:
+    elif hour != 12 and (period in {"दोपहर", "शाम"}
+                         or (period == "रात" and hour in _LATE_NIGHT_HOURS)):
         # Compare the clock, not the speaker's choice of PM label.
         period = _pm_period(hour)
     return period, hour, int(minutes or 0)

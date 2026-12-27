@@ -167,6 +167,31 @@ class IntakeTest(unittest.TestCase):
                     self.fields(f"{slot}, not Friday {hour + 12}:15")
                     self.fields(f"{slot}, not Friday {hour}:15 am", "", "शुक्रवार", expected)
 
+    def test_24_hour_dayparts_match_their_spoken_pm_equivalents(self):
+        for label, hour in (("evening", 9), ("दोपहर", 5), ("raat", 8)):
+            first = f"Friday {label} {hour}:30 pm"
+            later = f"{hour + 12}:30"
+            for other in (f"Friday {later} {label}", f"{later} Friday {label}",
+                          f"Friday {label} {later}"):
+                with self.subTest(other=other):
+                    self.fields(f"{first}, not {other}")
+                    self.fields(f"{other} or Saturday {hour}:30 pm", "", "", later + " बजे")
+        for slot in ("13:30 night", "00:30 afternoon", "21:30 morning",
+                     "night 13:30", "afternoon 00:30", "morning 21:30"):
+            self.fields(f"Friday {slot}", "", "शुक्रवार")
+
+    def test_ambiguous_night_does_not_assume_an_afternoon_time(self):
+        for h in (4, 5, 6):
+            with self.subTest(hour=h):
+                slot = f"शुक्रवार रात {h} बजे"
+                for clock in (f"{h} pm", f"{h + 12}:00", f"{h} am"):
+                    self.fields(f"{slot} या शनिवार {clock}")
+                    self.fields(f"{slot}, शुक्रवार {clock} नहीं", "", "शुक्रवार", f"रात {h} बजे")
+                self.fields(f"{slot}, not {slot}")
+                self.fields(f"Friday night {h} pm", "", "शुक्रवार")
+                self.fields(f"Friday {h + 12}:00 night", "", "शुक्रवार")
+        self.fields("Friday night 7 pm, not Friday 19:00")
+
     def test_early_night_readings_preserve_the_meridiem(self):
         for slot in ("Friday night 1:30 am", "Friday 1:30 am night",
                      "1:30 am Friday night", "शुक्रवार १:३० a.m. रात"):
