@@ -130,6 +130,16 @@ class ServerLimits(unittest.TestCase):
         self.assertEqual(status, 422)
         self.assertIn("2,000", body["error"])
 
+    def test_draft_limit_accepts_equivalent_utf8_and_escaped_json(self):
+        for unit in ("क", "💇"):
+            with self.subTest(unit=unit):
+                payload = {"text": unit * MAX_TEXT}
+                raw = json.dumps(payload, ensure_ascii=False).encode()
+                escaped = json.dumps(payload).encode()
+                status, result = self.draft(raw)
+                self.assertEqual(status, 200)
+                self.assertEqual(self.draft(escaped), (status, result))
+
     def test_second_recording_while_one_is_processing_is_429(self):
         audio = wav()
         headers = {"Content-Type": "audio/wav", "Content-Length": str(len(audio))}

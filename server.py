@@ -17,7 +17,8 @@ RATE = 16_000
 MAX_SECONDS = 30
 MAX_AUDIO = RATE * 2 * MAX_SECONDS + 4096
 MAX_TEXT = 2_000
-MAX_JSON = 12_000
+# ASCII-escaped JSON can use two six-byte Unicode escapes per code point.
+MAX_JSON = MAX_TEXT * 12 + len(b'{"text": ""}')
 STATIC = Path(__file__).parent / "static"
 PAGES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/style.css": ("style.css", "text/css"),
@@ -129,7 +130,7 @@ def make_handler(speech):
                     if not isinstance(request, dict) or set(request) != {"text"} or not isinstance(request["text"], str):
                         raise BadRequest("Send only the transcript text.")
                     if len(request["text"]) > MAX_TEXT:
-                        raise BadRequest("Keep the transcript under 2,000 characters.")
+                        raise BadRequest("Keep the transcript to 2,000 characters or fewer.")
                     self.send_json(200, {"draft": parse_transcript(request["text"])})
                 elif path == "/api/transcribe":
                     if not audio_slot.acquire(blocking=False):
