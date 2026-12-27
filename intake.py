@@ -347,6 +347,20 @@ def _denied_slot(text, slot_text, matches, index):
     return None
 
 
+def _slot_key(key, value):
+    """Compare normalized clocks without changing the draft's display format."""
+    if key != "time" or not value.endswith(" बजे"):
+        return value
+    period, _, clock = value.removesuffix(" बजे").rpartition(" ")
+    hour, _, minutes = clock.partition(":")
+    hour = int(hour)
+    # Keep unqualified 1–12 readings distinct from both AM and PM.
+    if not period and (hour == 0 or hour > 12):
+        period = "रात" if hour == 0 else _pm_period(hour)
+        hour = hour % 12 or 12
+    return period, hour, int(minutes or 0)
+
+
 def parse_transcript(text: str) -> dict:
     """Return three reviewable requested fields, not availability or a booking.
 
@@ -395,14 +409,15 @@ def parse_transcript(text: str) -> dict:
         if denied:
             day, clock = denied
             # Sharing just one field does not retract a different appointment.
-            if day.value and clock.value and (draft["day"], draft["time"]) == (day.value, clock.value):
+            if (day.value and clock.value and draft["day"] == day.value
+                    and _slot_key("time", draft["time"]) == _slot_key("time", clock.value)):
                 draft["day"] = draft["time"] = ""
             skip_next = True
             continue
         prefix = bool(_PREFIX_NEGATIVE.search(text[:candidate.start]))
         suffix = bool(_POSTFIX_NEGATIVE.match(text[candidate.end:]))
         if prefix or suffix:
-            if draft[candidate.key] == candidate.value:
+            if _slot_key(candidate.key, draft[candidate.key]) == _slot_key(candidate.key, candidate.value):
                 draft[candidate.key] = ""
         else:
             # Compare each field across adjacent choices. Friday or Saturday
@@ -423,8 +438,8 @@ def parse_transcript(text: str) -> dict:
                     current_slot.clear()
                     slot_values.clear()
             current_slot.add(candidate.key)
-            values = slot_values.setdefault(candidate.key, set())
-            values.add(candidate.value)
-            draft[candidate.key] = candidate.value if len(values) == 1 else ""
+            values = slot_values.setdefault(candidate.key, {})
+            first = values.setdefault(_slot_key(candidate.key, candidate.value), candidate.value)
+            draft[candidate.key] = first if len(values) == 1 else ""
             previous = candidate
     return draft

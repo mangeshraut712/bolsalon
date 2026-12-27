@@ -146,6 +146,25 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut 17:30 Friday morning", "हेयरकट", "शुक्रवार")
         self.fields("Haircut 5 am Friday evening", "हेयरकट", "शुक्रवार")
 
+    def test_equivalent_clocks_withdraw_the_same_appointment(self):
+        for text in ("Friday 5 pm, not Friday 17:00 evening",
+                     "17:30 Friday, Friday 5:30 pm evening nahi",
+                     "शुक्रवार रात १२ बजे, ००:०० शुक्रवार रात नहीं"):
+            with self.subTest(text=text):
+                self.fields("Haircut " + text, "हेयरकट")
+        self.fields("Haircut Friday 5 pm, not 5:00 pm", "हेयरकट", "शुक्रवार")
+
+    def test_equivalent_choices_keep_the_first_clock_format(self):
+        self.fields("Haircut Friday 17:30 or Saturday 5:30 pm evening", "हेयरकट", "", "17:30 बजे")
+        self.fields("Haircut Friday 5 pm or 17:00 Saturday evening", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm, actually Saturday 17:00 evening",
+                    "हेयरकट", "शनिवार", "17:00 बजे")
+
+    def test_different_or_unqualified_clocks_do_not_retract_a_slot(self):
+        for rejected in ("Friday 5 am", "Friday 17:01 evening", "Friday at 5", "Saturday 17:00 evening"):
+            with self.subTest(rejected=rejected):
+                self.fields("Haircut Friday 5 pm, not " + rejected, "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
     def test_denied_clock_with_trailing_daypart_withdraws_both_fields(self):
         for text in ("हेयरकट ५ बजे शुक्रवार शाम नहीं।",
                      "Haircut 5 baje shukravar shaam nahi",
