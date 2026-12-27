@@ -154,6 +154,20 @@ class IntakeTest(unittest.TestCase):
         self.fields("Friday 21:00, not Friday night 9 pm")
         self.fields("Friday night 1 am", "", "शुक्रवार", "रात 1 बजे")
 
+    def test_early_night_readings_preserve_the_meridiem(self):
+        for slot in ("Friday night 1:30 am", "Friday 1:30 am night",
+                     "1:30 am Friday night", "शुक्रवार १:३० a.m. रात"):
+            with self.subTest(slot=slot):
+                self.fields(slot, "", "शुक्रवार", "रात 1:30 बजे")
+                self.fields("Friday 1:30 am, not " + slot)
+                self.fields("Saturday 1:30 am or " + slot, "", "", "सुबह 1:30 बजे")
+        for slot in ("night 1 pm", "1 pm night", "रात १ p.m."):
+            with self.subTest(slot=slot):
+                self.fields("Friday night 1 am, not Friday " + slot, "", "शुक्रवार", "रात 1 बजे")
+                self.fields("Friday night 1 am or Saturday " + slot)
+        self.fields("Friday morning 1 am night", "", "शुक्रवार")
+        self.fields("Friday night 1 am, not Friday 1 pm", "", "शुक्रवार", "रात 1 बजे")
+
     def test_equivalent_clocks_withdraw_the_same_appointment(self):
         for text in ("Friday 5 pm, not Friday 17:00 evening",
                      "17:30 Friday, Friday 5:30 pm evening nahi",

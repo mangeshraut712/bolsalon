@@ -43,6 +43,7 @@ _PERIOD_RULES = _rules((
     (r"evening|शाम|shaam|sham", "शाम"),
     (r"night|रात|raat", "रात"),
 ))
+_EARLY_NIGHT_HOURS = {1, 2, 3}
 _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _TRAILING_PERIOD = re.compile(rf"(?:{_PERIOD_PATTERN})\Z")
@@ -109,25 +110,15 @@ def _clock_value(part, period_text):
         label for pattern, label in _PERIOD_RULES
         if period_text and pattern.fullmatch(period_text)
     ), "")
-    # Consume contradictory cues together so the standalone period cannot
-    # silently win. Night may span midnight and is not tied to one meridiem.
-    if (period == "सुबह" and suffix == "pm") or (
-        period in ("दोपहर", "शाम") and suffix == "am"
-    ):
-        return ""
-    # A late-night label cannot turn explicit morning hours into 21:00–23:59.
-    # Preserve midnight and the early hours that can still be called night.
-    if period == "रात" and suffix == "am" and _pm_period(hour) == "रात":
-        return ""
-    # Resolve midnight and noon before comparing a trailing daypart.
-    # A prefixed daypart must agree with the same reading.
-    if hour == 12 and suffix in {"am", "pm"}:
-        expected = "रात" if suffix == "am" else "दोपहर"
+    if suffix in {"am", "pm"}:
+        expected = _pm_period(hour) if suffix == "pm" else ("रात" if hour == 12 else "सुबह")
+        # Early morning can also be spoken as night, but "night 1 pm"
+        # must never be mistaken for "night 1 am".
+        if period == "रात" and suffix == "am" and hour in _EARLY_NIGHT_HOURS:
+            expected = period
         if period and period != expected:
             return ""
         period = expected
-    elif not period:
-        period = {"am": "सुबह", "pm": _pm_period(hour)}.get(suffix, "")
     shown = str(hour) if minute is None else f"{hour}:{minute:02d}"
     return f"{period} {shown} बजे".strip()
 
@@ -255,12 +246,17 @@ def _slot_words(text, before, after):
     return [word for word in gap if word not in _SLOT_PARTICLES]
 
 
-def _qualify_clock(value, period):
+def _qualify_clock(value, period, clock_text):
     """Apply a trailing daypart without overwriting explicit or conflicting cues."""
     if not value:
         return ""
     first = value.split()[0]
     if first in _PERIODS:
+        # Reuse the same meridiem check in either word order without
+        # overriding a second, conflicting daypart already in the clock.
+        clock = _EXPLICIT_HOUR.fullmatch(clock_text)
+        if clock and not clock["period"]:
+            return _clock_value(clock.groupdict(), period) or ""
         return value if first == period else ""
     hour = int(first.split(":")[0])
     if 1 <= hour <= 12:
@@ -296,10 +292,11 @@ def _group_clock_periods(text, matches):
         clock = grouped[-2]
         # In "Saturday 6 pm evening" the daypart qualifies the clock.
         # Leave punctuation and correction words as separate boundaries.
-        if (clock.key == "time" and _EXPLICIT_HOUR.fullmatch(text[clock.start:clock.end])
+        clock_text = text[clock.start:clock.end]
+        if (clock.key == "time" and _EXPLICIT_HOUR.fullmatch(clock_text)
                 and not text[clock.end:match.start].strip()):
             grouped[-2:] = [_Match(clock.start, match.end, "time",
-                                   _qualify_clock(clock.value, match.value))]
+                                   _qualify_clock(clock.value, match.value, clock_text))]
             continue
         if len(grouped) < 3:
             continue
@@ -323,7 +320,7 @@ def _group_clock_periods(text, matches):
             continue
         # A matching period retains the exact clock. Leave conflicting
         # cues blank so a user can confirm the intended time.
-        value = _qualify_clock(clock.value, period.value)
+        value = _qualify_clock(clock.value, period.value, clock_text)
         grouped[-3:] = [
             _Match(clock.start, clock.end, "time", value),
             _Match(day.start, period.end, "day", day.value),
@@ -362,6 +359,8 @@ def _slot_key(key, value):
     if not period and (hour == 0 or hour > 12):
         period = "रात" if hour == 0 else _pm_period(hour)
         hour = hour % 12 or 12
+    if period == "रात" and hour in _EARLY_NIGHT_HOURS:
+        period = "सुबह"
     return period, hour, int(minutes or 0)
 
 
