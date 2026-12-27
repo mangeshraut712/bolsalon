@@ -469,6 +469,17 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday शाम को 2 या 3 लोगों", "हेयरकट", "शुक्रवार", "शाम")
         self.fields("Haircut Friday शाम को 2, actually Saturday 6 pm", "हेयरकट", "शनिवार", "शाम 6 बजे")
 
+    def test_party_size_after_a_qualified_clock_keeps_the_alternative(self):
+        for slot in ("शुक्रवार ५ बजे शाम", "५ बजे शुक्रवार शाम",
+                     "शुक्रवार १७:३० शाम", "शुक्रवार ५ pm सुबह"):
+            with self.subTest(slot=slot):
+                first = f"हेयरकट {slot} को २ लोगों के लिए"
+                self.fields(first + " या ६ बजे", "हेयरकट", "शुक्रवार")
+                self.fields(first + " या शनिवार ६ बजे", "हेयरकट")
+                self.fields(first + ", actually Saturday morning", "हेयरकट", "शनिवार", "सुबह")
+        self.fields("हेयरकट शुक्रवार ५ बजे शाम को २ लोगों या शनिवार शाम ५ बजे",
+                    "हेयरकट", "", "शाम 5 बजे")
+
     def test_full_party_size_phrase_preserves_choices_and_corrections(self):
         first = "हेयरकट शुक्रवार शाम को २ लोगों के लिए"
         self.fields(first + " या शनिवार 5.3 pm", "हेयरकट")

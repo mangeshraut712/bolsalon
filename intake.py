@@ -45,6 +45,7 @@ _PERIOD_RULES = _rules((
 ))
 _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
+_TRAILING_PERIOD = re.compile(rf"(?:{_PERIOD_PATTERN})\Z")
 _EXPLICIT_HOUR = re.compile(
     rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
     r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]+)"
@@ -236,8 +237,10 @@ def _slot_words(text, before, after):
     gap = between.replace(",", " ").split()
     # A party size after a daypart belongs to the first option. Keep
     # the connector visible in "शाम को 2 या Saturday 6 pm".
-    if (before.value in _PERIODS and len(gap) >= 3 and gap[0] == "को"
-            and gap[1].isdecimal()):
+    # A grouped clock or day can end in the same spoken daypart even
+    # when its normalized value is a weekday, a 24-hour time or blank.
+    if (len(gap) >= 3 and gap[0] == "को" and gap[1].isdecimal()
+            and _TRAILING_PERIOD.search(text, before.start, before.end)):
         rest = gap[2:]
         if rest[:3] == ["लोगों", "के", "लिए"]:
             rest = rest[3:]
