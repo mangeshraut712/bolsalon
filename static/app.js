@@ -74,7 +74,12 @@ function invalidateReview() {
   return inputVersion;
 }
 
-async function transcribe(blob, {fromSample = false, edits = reviewEdits} = {}) {
+function focusResult(source, target) {
+  // Pointer activation can leave focus on the body. Respect a move to another control.
+  if (document.activeElement === source || document.activeElement === document.body) target.focus();
+}
+
+async function transcribe(blob, {fromSample = false, edits = reviewEdits, source = record} = {}) {
   // A recording or sample download may have started before the user saved a new draft.
   // Supersede older requests immediately, but keep the current review
   // until a usable transcript actually replaces its source.
@@ -94,7 +99,7 @@ async function transcribe(blob, {fromSample = false, edits = reviewEdits} = {}) 
     transcript.value = result.transcript;
     announce((fromSample ? "Synthetic sample transcribed. " : "Recording transcribed. ") +
       "Check the words, then extract the preferred slot.");
-    if (edits === reviewEdits) transcript.focus();
+    if (edits === reviewEdits) focusResult(fromSample ? by("sample-audio") : source, transcript);
   } catch (error) {
     if (version === inputVersion) announce(error.message || "Could not read audio.", true);
   }
@@ -167,7 +172,7 @@ record.addEventListener("click", async () => {
 by("audio-file").addEventListener("change", (event) => {
   const file = event.target.files[0];
   event.target.value = "";
-  if (file) void transcribe(file);
+  if (file) void transcribe(file, {source: event.target});
 });
 
 by("sample-audio").addEventListener("click", async () => {
@@ -217,7 +222,7 @@ by("extract").addEventListener("click", async () => {
     by("warnings").textContent = blanks.length ? "Some details are missing or unclear. Leave them blank or ask the customer." :
       "Check the extracted service and preferred slot. This is not a booking.";
     announce("Draft extracted. Review the fields before you save.");
-    by("service").focus();
+    focusResult(by("extract"), by("service"));
   } catch (error) {
     if (isCurrent()) announce(error.message, true);
   }
