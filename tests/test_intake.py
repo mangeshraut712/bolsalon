@@ -311,6 +311,17 @@ class IntakeTest(unittest.TestCase):
             with self.subTest(clock=clock):
                 self.fields(f"Haircut Friday at {clock}", "हेयरकट", "शुक्रवार")
 
+    def test_repeated_numeric_separators_are_one_unclear_clock(self):
+        for clock in ("5..3 pm", "5::03", "5:.3 baje", "5.30..45 pm", "123..5 pm", "५.:०३ बजे", "५:३०..३ बजे"):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday at {clock}", "हेयरकट", "शुक्रवार")
+                self.fields(f"Haircut Friday 6 pm or Saturday at {clock}", "हेयरकट")
+                self.fields(f"Haircut at {clock} Friday या Saturday 6 pm", "हेयरकट")
+        self.fields("Haircut Friday ref123..5 pm", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday at 5..03, actually 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
+        self.fields("Haircut Friday at 5.30... thanks", "हेयरकट", "शुक्रवार", "5:30 बजे")
+        self.fields("Haircut Friday...5:30 pm", "हेयरकट", "शुक्रवार", "शाम 5:30 बजे")
+
     def test_dotted_clock_boundaries_preserve_independent_times(self):
         self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
         self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")

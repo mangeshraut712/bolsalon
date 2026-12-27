@@ -46,12 +46,11 @@ _PERIOD_RULES = _rules((
 _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _EXPLICIT_HOUR = re.compile(
-    # Never restart at the fractional part of a malformed number ("5.3 pm").
     rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
-    r"(?:(?P<at>\bat)\s+)?(?<![0-9०-९]\.)(?P<hour>[0-9०-९]{1,2})"
+    r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]+)"
     # Consume broken separators as one option, never as a shorter valid clock.
     r"(?::(?P<minute>[0-9०-९]{2})|\.(?P<dot_minute>[0-9०-९]{2})"
-    r"|(?P<malformed>(?:[.:][0-9०-९]+)+))?(?!\.[0-9०-९])"
+    r"|(?P<malformed>(?:[.:]+[0-9०-९]+)+))?(?![.:]+[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
 )
 _PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितन[ाीे](?!\s*(?:बजे|baje))|दाम|भाव|खर्च|कीमत|क़ीमत")
@@ -125,13 +124,18 @@ def _add_explicit_times(text, candidates):
     """Recognize a clock time only with an explicit time cue."""
     unknown = set()
     for match in _EXPLICIT_HOUR.finditer(text):
+        # An attached identifier can prevent matching the first number.
+        # Do not restart at a trailing fragment such as "ref123..5 pm".
+        start = match.start("hour")
+        if start and text[start - 1] == "." and text[:start].rstrip(".:")[-1:].isdecimal():
+            continue
         part = match.groupdict()
         # In "शाम को 2 लोगों" the number is a count, not an invalid time
         # option. Leave the standalone daypart in the candidate list.
         if part["ko"] and not any(part[key] for key in ("at", "suffix", "minute", "dot_minute", "malformed")):
             continue
         value = None
-        if not part["malformed"]:
+        if len(part["hour"]) <= 2 and not part["malformed"]:
             value = _clock_value(part, part["period"])
             if value is None and part["ko"]:
                 # A 24-hour reading can be valid without a 12-hour daypart.
