@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
 const source = readFileSync(require('node:path').join(__dirname, '../static/app.js'), 'utf8');
 
-function harness(fetchDraft, fetchSample) {
+function harness(fetchDraft, fetchSample, fetchTranscript) {
   let focused;
   const elements = new Map();
   const recordings = [];
@@ -58,6 +58,7 @@ function harness(fetchDraft, fetchSample) {
     clearTimeout: (id) => timers.delete(id), fetch: async (url) => {
       requests.push(url);
       if (url === '/api/draft' && fetchDraft) return fetchDraft();
+      if (url === '/api/transcribe' && fetchTranscript) return fetchTranscript();
       if (url === '/sample-hi.wav') return fetchSample();
       return {ok: true, json: async () => ({transcript: 'sample'})};
     }
@@ -95,6 +96,49 @@ test('can retry after failure and late stop cannot disturb the new recording', a
   await h.record.click(); await settle();
   assert.deepEqual(h.requests, ['/api/transcribe']);
   assert.equal(h.tracksStopped(), 2);
+});
+
+for (const [name, response] of [
+  ['server error', {ok: false, json: async () => ({error: 'Unavailable'})}],
+  ['no speech', {ok: true, json: async () => ({transcript: ''})}],
+  ['whitespace', {ok: true, json: async () => ({transcript: '  '})}],
+  ['invalid transcript', {ok: true, json: async () => ({transcript: {}})}],
+]) {
+  test(`a recording with ${name} preserves the previous draft until a successful retry`, async () => {
+    const responses = [response, {ok: true, json: async () => ({transcript: 'New request'})}];
+    const h = harness(null, null, () => responses.shift());
+    h.transcript.input('Haircut Friday');
+    h.byId('day').input('Friday');
+    h.byId('save').click();
+    const saved = h.byId('saved').textContent;
+    await h.record.click();
+    h.recordings[0].finish();
+    await settle();
+    assert.equal(h.transcript.value, 'Haircut Friday');
+    assert.equal(h.byId('day').value, 'Friday');
+    assert.equal(h.byId('saved').textContent, saved);
+    assert.ok(h.status.classList.contains('error'));
+
+    await h.record.click();
+    h.recordings[1].finish();
+    await settle();
+    assert.equal(h.transcript.value, 'New request');
+    assert.equal(h.byId('day').value, '');
+    assert.equal(h.byId('saved').textContent, '');
+  });
+}
+
+test('saving existing fields while audio is pending keeps the saved review', async () => {
+  const h = harness(null, () => ({ok: true, blob: async () => new Blob(['sample'])}));
+  h.byId('day').input('Friday');
+  const pending = h.byId('sample-audio').click();
+  h.byId('save').click();
+  h.byId('save').focus();
+  await pending;
+  await settle();
+  assert.equal(h.transcript.value, 'sample');
+  assert.match(h.byId('saved').textContent, /Friday/);
+  assert.equal(h.focused(), 'save');
 });
 
 test('ordinary stop still resets control and transcribes once', async () => {
