@@ -47,12 +47,10 @@ _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _EXPLICIT_HOUR = re.compile(
     rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
-    r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]{1,2})"
-    r"(?::(?P<minute>[0-9०-९]{2}))?"
-    # "5.30 pm" / "शाम 5.30 बजे": a dotted minute counts only with its own time cue.
-    # A sentence-ending period is fine ("at 5.30."), but "5.30.2026" or "5.305" is not a
-    # time, and the bare hour must not survive on its own either.
-    r"(?:\.(?P<dot_minute>[0-9०-९]{2})(?![0-9०-९]|\.[0-9०-९]))?(?!\.[0-9०-९])"
+    r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]+)"
+    # Consume broken separators as one option, never as a shorter valid clock.
+    r"(?::(?P<minute>[0-9०-९]{2})|\.(?P<dot_minute>[0-9०-९]{2})"
+    r"|(?P<malformed>(?:[.:]+[0-9०-९]+)+))?(?![.:]+[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
 )
 _PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितन[ाीे](?!\s*(?:बजे|baje))|दाम|भाव|खर्च|कीमत|क़ीमत")
@@ -98,9 +96,6 @@ def _clock_value(part, period_text):
     if not (cue or part["minute"]):
         return None
     minute_text = part["minute"] or (part["dot_minute"] if cue else None)
-    # "शाम को 2 लोगों" is a count. The connector needs another clock cue.
-    if period_text and part["ko"] and not (part["at"] or part["suffix"] or minute_text):
-        return None
     hour = int(part["hour"].translate(_DIGITS))
     minute = int(minute_text.translate(_DIGITS)) if minute_text else None
     suffix = (part["suffix"] or "").replace(".", "")
@@ -125,17 +120,98 @@ def _clock_value(part, period_text):
     return f"{period} {shown} बजे".strip()
 
 
-def _add_explicit_times(text, candidates):
+def _add_explicit_times(text, candidates, slot_text):
     """Recognize a clock time only with an explicit time cue."""
+    unknown = set()
     for match in _EXPLICIT_HOUR.finditer(text):
+        # An attached identifier can prevent matching the first number.
+        # Do not restart at a trailing fragment such as "ref123..5 pm".
         part = match.groupdict()
-        value = _clock_value(part, part["period"])
-        if value is None and part["ko"]:
-            # Preserve clocks such as "रात को 21:30" that were independently
-            # valid before the connector attached a period's 12-hour rule.
-            value = _clock_value(part, None)
+        # Leave a sentence stop after an unclear reading outside the
+        # token. Keep the punctuation of an abbreviation like "p.m.".
+        unclear_end = match.end()
+        if part["suffix"] in {"am.", "pm."} and not _POSTFIX_NEGATIVE.match(text[unclear_end:]):
+            unclear_end -= 1
+        start = match.start("hour")
+        if start and text[start - 1] == "." and text[:start].rstrip(".:")[-1:].isdecimal():
+            # Keep the entire token at the choice boundary. A bare
+            # reference number without a time cue is still unrelated.
+            if part["suffix"] or ":" in match.group():
+                # Stop at an existing field, even with no whitespace
+                # between it and the identifier ("Friday.ref123.5 pm").
+                boundary = max((m.end for m in candidates if m.end <= start), default=0)
+                while start > boundary and not slot_text[start - 1].isspace() and text[start - 1] not in ",;":
+                    start -= 1
+                unknown.add(_Match(start, unclear_end, "time", ""))
+            continue
+        # In "शाम को 2 लोगों" the number is a count, not an invalid time
+        # option. Leave the standalone daypart in the candidate list.
+        if part["ko"] and not any(part[key] for key in ("at", "suffix", "minute", "dot_minute", "malformed")):
+            continue
+        value = None
+        if len(part["hour"]) <= 2 and not part["malformed"]:
+            value = _clock_value(part, part["period"])
+            if value is None and part["ko"]:
+                # A 24-hour reading can be valid without a 12-hour daypart.
+                value = _clock_value(part, None)
         if value is not None:
-            candidates.append(_Match(match.start(), match.end(), "time", value))
+            candidates.append(_Match(match.start(), match.end() if value else unclear_end, "time", value))
+        elif part["at"] or part["period"] or part["suffix"] or part["minute"] or ":" in match.group():
+            # Never let an invalid option select the other time by default.
+            # Uncued decimals and unrelated counts remain outside the draft.
+            unknown.add(_Match(match.start(), unclear_end, "time", ""))
+
+    if not unknown:
+        return
+    # Only absorb punctuation directly joining a malformed clock to an
+    # adjacent field. A space or a word like "or" starts a separate gap.
+    starts = {field.start for field in candidates}
+    ends = {field.end for field in candidates}
+    attached = set()
+    for clock in unknown:
+        start, end = clock.start, clock.end
+        while start and text[start - 1] in ".।":
+            start -= 1
+        while end < len(text) and text[end] in ".।":
+            end += 1
+        attached.add(_Match(start if start in ends else clock.start,
+                            end if end in starts else clock.end, "time", ""))
+    unknown = attached
+
+    # A daypart belongs to its unclear clock, just as in "evening 5.3 pm".
+    # Services are recorded separately and do not split an appointment.
+    slots = []
+    for field in _nonoverlap([*candidates, *unknown]):
+        if slots:
+            left = slots[-1]
+            qualifies = (left in unknown and field.value in _PERIODS
+                         or field in unknown and left.value in _PERIODS)
+            if qualifies and not _slot_words(slot_text, left, field):
+                slots.pop()
+                field = _Match(left.start, field.end, "time", "")
+                unknown.add(field)
+        slots.append(field)
+
+    # Check each choice boundary independently. A day-only option
+    # between two clocks can have a different connector on each side.
+    slots = _group_clock_periods(slot_text, slots)
+    options = set()
+    for i, (left, right) in enumerate(zip(slots, slots[1:])):
+        # Keep an unclear clock in a rejected slot so the day cannot
+        # survive as a correction, e.g. "Saturday 5.3 pm nahi".
+        if left in unknown or right in unknown:
+            if _denied_slot(text, slot_text, slots, i):
+                options.update((left, right))
+        words = _slot_words(slot_text, left, right)
+        if len(words) != 1 or words[0] not in _ALTERNATIVES:
+            continue
+        options.update((left, right))
+        # The clock may be separated from the connector by its own day.
+        if left.key == "day" and i and not _slot_words(slot_text, slots[i - 1], left):
+            options.add(slots[i - 1])
+        if right.key == "day" and i + 2 < len(slots) and not _slot_words(slot_text, right, slots[i + 2]):
+            options.add(slots[i + 2])
+    candidates.extend(unknown & options)
 
 
 def _nonoverlap(candidates):
@@ -149,7 +225,19 @@ def _nonoverlap(candidates):
 
 
 def _slot_words(text, before, after):
-    gap = text[before.end:after.start].replace(",", " ").split()
+    between = text[before.end:after.start]
+    gap = between.replace(",", " ").split()
+    # A party size after a daypart belongs to the first option. Keep
+    # the connector visible in "शाम को 2 या Saturday 6 pm".
+    if (before.value in _PERIODS and len(gap) >= 3 and gap[0] == "को"
+            and gap[1].isdecimal()):
+        rest = gap[2:]
+        if rest[:3] == ["लोगों", "के", "लिए"]:
+            rest = rest[3:]
+        elif rest[0] in {"लोगों", "लोग", "people"}:
+            rest = rest[1:]
+        if rest and rest[0] in _ALTERNATIVES:
+            gap = rest
     return [word for word in gap if word not in _SLOT_PARTICLES]
 
 
@@ -204,7 +292,10 @@ def _group_clock_periods(text, matches):
         # the next one, e.g. "Friday at 5 pm Saturday evening".
         if _attached_to_day(text, grouped, len(grouped) - 3):
             continue
-        if not _EXPLICIT_HOUR.fullmatch(text[clock.start:clock.end]):
+        # Unknown clock choices still own their daypart. Otherwise the
+        # qualifier starts a correction and silently picks the last day.
+        clock_text = text[clock.start:clock.end]
+        if clock.value and not _EXPLICIT_HOUR.fullmatch(clock_text):
             continue
         # A matching period retains the exact clock. Leave conflicting
         # cues blank so a user can confirm the intended time.
@@ -216,7 +307,7 @@ def _group_clock_periods(text, matches):
     return grouped
 
 
-def _denied_slot(text, matches, index):
+def _denied_slot(text, slot_text, matches, index):
     """Return the rejected day and time together, in either spoken order."""
     first, second = matches[index:index + 2]
     if {first.key, second.key} != {"day", "time"}:
@@ -225,13 +316,13 @@ def _denied_slot(text, matches, index):
             or _POSTFIX_NEGATIVE.match(text[second.end:])):
         return None
     if first.key == "day":
-        if _DAY_TIME_GAP.fullmatch(text[first.end:second.start]):
+        if _DAY_TIME_GAP.fullmatch(slot_text[first.end:second.start]):
             return first, second
         return None
     # In "Friday 5 pm Saturday nahi", 5 pm already belongs to Friday.
-    if _attached_to_day(text, matches, index):
+    if _attached_to_day(slot_text, matches, index):
         return None
-    if _TIME_DAY_GAP.fullmatch(text[first.end:second.start]):
+    if _TIME_DAY_GAP.fullmatch(slot_text[first.end:second.start]):
         return second, first
     return None
 
@@ -245,18 +336,32 @@ def parse_transcript(text: str) -> dict:
     """
     draft = {"service": "", "day": "", "time": ""}
     text = unicodedata.normalize("NFC", text).casefold().strip()
+    # Parentheses can group either an alternative or a rejected appointment.
+    text = text.replace("(", " ").replace(")", " ")
     if not text:
         return draft
     if _PRICE.search(text) and not _BOOKING.search(text):
         return draft
 
+    # Keep service extraction independent of the order of days and times.
+    # Blank the span for slot comparisons without changing any offsets.
+    services = []
+    _add_matches(text, "service", _SERVICES, services)
+    chars = list(text)
+    for service in _nonoverlap(services):
+        chars[service.start:service.end] = " " * (service.end - service.start)
+        if _PREFIX_NEGATIVE.search(text[:service.start]) or _POSTFIX_NEGATIVE.match(text[service.end:]):
+            if draft["service"] == service.value:
+                draft["service"] = ""
+        else:
+            draft["service"] = service.value
+    slot_text = "".join(chars)
     candidates = []
-    _add_matches(text, "service", _SERVICES, candidates)
     _add_matches(text, "day", _DAYS, candidates)
     _add_matches(text, "time", _PERIOD_RULES, candidates)
-    _add_explicit_times(text, candidates)
+    _add_explicit_times(text, candidates, slot_text)
 
-    chosen = _group_clock_periods(text, _nonoverlap(candidates))
+    chosen = _group_clock_periods(slot_text, _nonoverlap(candidates))
     skip_next = False
     previous = None
     slot_values = {}
@@ -266,7 +371,7 @@ def parse_transcript(text: str) -> dict:
             skip_next = False
             continue
         following = chosen[i + 1] if i + 1 < len(chosen) else None
-        denied = _denied_slot(text, chosen, i) if following else None
+        denied = _denied_slot(text, slot_text, chosen, i) if following else None
         if denied:
             day, clock = denied
             # Sharing just one field does not retract a different appointment.
@@ -279,20 +384,18 @@ def parse_transcript(text: str) -> dict:
         if prefix or suffix:
             if draft[candidate.key] == candidate.value:
                 draft[candidate.key] = ""
-        elif candidate.key == "service":
-            draft["service"] = candidate.value
         else:
             # Compare each field across adjacent choices. Friday or Saturday
             # evening has one time, while Friday morning or Saturday evening has two.
             if previous is not None:
-                words = _slot_words(text, previous, candidate)
+                words = _slot_words(slot_text, previous, candidate)
                 # In "Friday 5 pm or 6 pm, Saturday 7 pm", Saturday belongs
                 # to the complete correction, not to the preceding 6 pm.
                 starts_correction = (
                     candidate.key != previous.key
                     and following is not None
                     and following.key == previous.key
-                    and not _slot_words(text, candidate, following)
+                    and not _slot_words(slot_text, candidate, following)
                 )
                 if len(words) == 1 and words[0] in _ALTERNATIVES:
                     current_slot.clear()

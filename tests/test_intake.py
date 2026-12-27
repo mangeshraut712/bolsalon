@@ -272,6 +272,133 @@ class IntakeTest(unittest.TestCase):
         self.fields("haircut at 5.305", "हेयरकट")
         self.fields("haircut at 5.30.2026", "हेयरकट")
 
+    def test_malformed_clock_does_not_choose_the_other_option(self):
+        for choices in ("5.3 pm or 6 pm", "6 pm or at 5.30:45 pm",
+                        "5:30.45 baje ya 6 baje", "६ बजे या ५.३ बजे"):
+            with self.subTest(choices=choices):
+                self.fields("Haircut Friday " + choices, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 6 pm, version 1.2 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+        self.fields("Haircut 5.3 pm or 6 pm, actually 7 pm", "हेयरकट", "", "शाम 7 बजे")
+
+    def test_daypart_does_not_resolve_a_malformed_clock_choice(self):
+        for option in ("5:30.45 pm Saturday evening", "evening 5.3 pm Saturday",
+                       "५.३ बजे शनिवार शाम", "शाम को ५.३ बजे शनिवार"):
+            with self.subTest(option=option):
+                self.fields("Haircut 6 pm Friday or " + option, "हेयरकट")
+                self.fields("Haircut " + option + " or 6 pm Friday", "हेयरकट")
+
+    def test_day_only_choices_do_not_hide_malformed_times(self):
+        for choices in ("6 pm Friday or Saturday or 5:30.45 pm Sunday evening",
+                        "6 pm Friday or Saturday or Sunday 5.3 pm",
+                        "Friday or Saturday or 5.3 pm Sunday evening",
+                        "Friday 6 pm ya Saturday या Sunday or ५.३ बजे Monday"):
+            with self.subTest(choices=choices):
+                self.fields("Haircut " + choices, "हेयरकट")
+                self.fields("Haircut " + choices + ", actually Monday 7 pm",
+                            "हेयरकट", "सोमवार", "शाम 7 बजे")
+
+    def test_rejected_clock_cues_do_not_choose_the_other_slot(self):
+        for clock in ("at 5.3", "evening 5:30.45", "शाम को ५.३", "at 5.77",
+                      "13.30 pm", "99:30", "25.00 baje", "13 pm"):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday {clock} or 6 pm", "हेयरकट", "शुक्रवार")
+                self.fields(f"Haircut 6 pm Friday or Saturday {clock}", "हेयरकट")
+        self.fields("Haircut Friday 6 pm or 1.2", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+
+    def test_malformed_clocks_do_not_restart_after_a_decimal_point(self):
+        for clock in ("5.3 pm", "5.7.26 pm", "5:30.45 pm", "5.30:45 pm",
+                      "५.३ बजे", "५:३०.४५ बजे", "५.३०:४५ बजे"):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday at {clock}", "हेयरकट", "शुक्रवार")
+
+    def test_repeated_numeric_separators_are_one_unclear_clock(self):
+        for clock in ("5..3 pm", "5::03", "5:.3 baje", "5.30..45 pm", "123..5 pm", "५.:०३ बजे", "५:३०..३ बजे"):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday at {clock}", "हेयरकट", "शुक्रवार")
+                self.fields(f"Haircut Friday 6 pm or Saturday at {clock}", "हेयरकट")
+                self.fields(f"Haircut at {clock} Friday या Saturday 6 pm", "हेयरकट")
+        self.fields("Haircut Friday ref123..5 pm", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday at 5..03, actually 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
+        self.fields("Haircut Friday at 5.30... thanks", "हेयरकट", "शुक्रवार", "5:30 बजे")
+        self.fields("Haircut Friday...5:30 pm", "हेयरकट", "शुक्रवार", "शाम 5:30 बजे")
+
+    def test_cued_fragments_still_count_as_unresolved_choices(self):
+        for clock in ("ref123..5 pm", "v१.५ बजे", "ref3.5:30", "ref3.5:3"):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday {clock} or Saturday 6 pm", "हेयरकट")
+                self.fields(f"Haircut Saturday 6 pm या {clock} Friday evening", "हेयरकट")
+                self.fields(f"Haircut Friday 6 pm ya {clock}", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 6 pm or ref123..5", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+        self.fields("Haircut Friday ref123..5 pm, actually 6 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+
+    def test_identifier_fragment_cannot_swallow_an_adjacent_day(self):
+        for option in ("Friday.ref123.5 pm", "शुक्रवार।v१..५ बजे", "id4.5:30...Friday"):
+            with self.subTest(option=option):
+                self.fields(f"Haircut {option} or Saturday 6 pm", "हेयरकट")
+                self.fields(f"Haircut 6 pm Saturday या {option}", "हेयरकट")
+                self.fields(f"Haircut {option} ya 6 pm", "हेयरकट", "शुक्रवार")
+                self.fields(f"Haircut {option}, actually 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
+
+    def test_service_and_daypart_do_not_hide_an_unclear_clock(self):
+        for option in ("Saturday haircut.ref123.5 pm", "हेयरकट।v१..५ बजे शनिवार",
+                       "Saturday haircut evening.ref2.5 pm", "Saturday शाम हेयरकट.ref2.5 pm"):
+            with self.subTest(option=option):
+                self.fields(f"Friday 6 pm or {option}", "हेयरकट")
+                self.fields(f"{option} या Friday 6 pm", "हेयरकट")
+                self.fields(f"{option}, actually Friday 6 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+        self.fields("Saturday 6 pm or haircut.ref123.5 pm", "हेयरकट", "शनिवार")
+        self.fields("Friday 6 pm or Saturday evening.ref123.5 pm morning")
+        self.fields("Haircut Friday 6 pm, not facial", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+
+    def test_parentheses_keep_clock_choices_together(self):
+        self.fields("Haircut Friday (5.3 pm) or Saturday 6 pm", "हेयरकट")
+        self.fields("Haircut (6 pm Friday) या Saturday (ref123.5 pm)", "हेयरकट")
+        self.fields("Haircut Friday 6 pm or Saturday (6 pm)", "हेयरकट", "", "शाम 6 बजे")
+        self.fields("Haircut Friday (5 pm) or Saturday 6 pm, actually Sunday 7 pm",
+                    "हेयरकट", "रविवार", "शाम 7 बजे")
+
+    def test_rejected_grouped_slots_cannot_replace_the_kept_appointment(self):
+        for rejected in ("not (Saturday 6 pm)", "not Saturday (5.3 pm)", "(५.३ बजे शनिवार) नहीं",
+                         "Saturday 5.3 pm nahi", "not Friday haircut 6 pm", "6 pm हेयरकट Friday नहीं",
+                         "Saturday (haircut 5.3 pm) nahi", "not (Friday 5.3 pm)"):
+            with self.subTest(rejected=rejected):
+                self.fields(f"Haircut Friday 5 pm, {rejected}", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm, (5 pm Friday) nahi", "हेयरकट")
+        self.fields("Haircut not (5.3 pm), Friday evening", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("Haircut Friday haircut 5 pm Saturday nahi", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut, not haircut Saturday 6 pm", "", "शनिवार", "शाम 6 बजे")
+
+    def test_sentence_stops_separate_unclear_clocks_from_later_requests(self):
+        self.fields("हेयरकट सुबह ५ pm। शुक्रवार शाम", "हेयरकट", "शुक्रवार", "शाम")
+        for first in ("Saturday morning 5 pm", "Saturday 5.3 pm", "Saturday ref123.5 pm"):
+            for gap in ("। ", ". ", "। or ", ". on "):
+                with self.subTest(first=first, gap=gap):
+                    self.fields(f"Haircut {first}{gap}Friday evening", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("Haircut 5 p.m. Friday evening", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm. nahi", "हेयरकट")
+
+    def test_rejection_after_pm_period_still_applies_to_the_whole_slot(self):
+        for clock in ("morning 5 pm.", "5.3 pm.", "ref123.5 pm.", "evening 6 am."):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Saturday 6 pm, Friday {clock} nahi", "हेयरकट", "शनिवार", "शाम 6 बजे")
+        self.fields("हेयरकट सुबह ५ pm. नहीं", "हेयरकट")
+
+    def test_punctuation_attaches_only_directly_adjacent_malformed_options(self):
+        for option in ("Friday.5.3 pm", "५.३ बजे।शुक्रवार", "Friday evening.5.3 pm", "Friday 5::3 pm।evening"):
+            with self.subTest(option=option):
+                self.fields(f"Haircut {option} or Saturday 6 pm", "हेयरकट")
+                self.fields(f"Haircut Saturday 6 pm या {option}", "हेयरकट")
+        self.fields("Haircut Saturday 5.3 pm. or Friday evening", "हेयरकट", "शुक्रवार", "शाम")
+
+    def test_dotted_clock_boundaries_preserve_independent_times(self):
+        self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
+        self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
+        self.fields("Haircut Friday 1.at 5", "हेयरकट", "शुक्रवार", "5 बजे")
+        self.fields("Haircut Friday 6 pm, version 1.2 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+        self.fields("Haircut Friday at 5.3 pm, actually 6.15 pm", "हेयरकट", "शुक्रवार", "शाम 6:15 बजे")
+        self.fields("Haircut Friday.5:30 pm", "हेयरकट", "शुक्रवार", "शाम 5:30 बजे")
+        self.fields("हेयरकट शुक्रवार ५.३० बजे।", "हेयरकट", "शुक्रवार", "5:30 बजे")
+
     def test_invalid_dotted_times_are_not_silently_accepted(self):
         self.fields("book haircut 10.75 pm", "हेयरकट")
         # 13 pm does not exist; the hour must not leak through as "13 बजे".
@@ -298,6 +425,27 @@ class IntakeTest(unittest.TestCase):
     def test_period_ko_does_not_turn_people_or_service_counts_into_times(self):
         self.fields("शुक्रवार शाम को 2 लोगों का हेयरकट", "हेयरकट", "शुक्रवार", "शाम")
         self.fields("सुबह को 2 फेशियल", "फेशियल", "", "सुबह")
+
+    def test_day_choices_preserve_dayparts_before_counts(self):
+        self.fields("शुक्रवार या शनिवार शाम को २ लोगों का हेयरकट", "हेयरकट", "", "शाम")
+        self.fields("Friday or Saturday सुबह को 2 फेशियल", "फेशियल", "", "सुबह")
+        self.fields("Friday or Saturday शाम को ५ बजे हेयरकट", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Friday or Saturday शाम को ५.३ बजे हेयरकट", "हेयरकट")
+
+    def test_counts_before_alternatives_do_not_break_the_choice(self):
+        self.fields("Haircut Friday शाम को 2 or 5.3 pm", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday शाम को 2 या Saturday 5.3 pm", "हेयरकट")
+        self.fields("Haircut Friday शाम को २ ya 6 pm Saturday", "हेयरकट")
+        self.fields("Haircut Friday शाम को २ लोगों या Saturday evening", "हेयरकट", "", "शाम")
+        self.fields("Haircut Friday शाम को 2 या 3 लोगों", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("Haircut Friday शाम को 2, actually Saturday 6 pm", "हेयरकट", "शनिवार", "शाम 6 बजे")
+
+    def test_full_party_size_phrase_preserves_choices_and_corrections(self):
+        first = "हेयरकट शुक्रवार शाम को २ लोगों के लिए"
+        self.fields(first + " या शनिवार 5.3 pm", "हेयरकट")
+        self.fields(first + " या शनिवार शाम", "हेयरकट", "", "शाम")
+        self.fields(first + " या शुक्रवार सुबह", "हेयरकट", "शुक्रवार")
+        self.fields(first + ", actually Saturday morning", "हेयरकट", "शनिवार", "सुबह")
 
     def test_denied_day_ko_time_phrase_keeps_the_requested_slot(self):
         self.fields("फेशियल शनिवार शाम, शुक्रवार को सुबह नहीं", "फेशियल", "शनिवार", "शाम")
