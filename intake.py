@@ -180,9 +180,13 @@ def _slot_words(text, before, after):
     # the connector visible in "शाम को 2 या Saturday 6 pm".
     if (before.value in _PERIODS and len(gap) >= 3 and gap[0] == "को"
             and gap[1].isdecimal()):
-        start = 3 if gap[2] in {"लोगों", "लोग", "people"} else 2
-        if start < len(gap) and gap[start] in _ALTERNATIVES:
-            gap = gap[start:]
+        rest = gap[2:]
+        if rest[:3] == ["लोगों", "के", "लिए"]:
+            rest = rest[3:]
+        elif rest[0] in {"लोगों", "लोग", "people"}:
+            rest = rest[1:]
+        if rest and rest[0] in _ALTERNATIVES:
+            gap = rest
     return [word for word in gap if word not in _SLOT_PARTICLES]
 
 
