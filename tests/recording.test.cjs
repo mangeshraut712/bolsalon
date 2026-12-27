@@ -273,10 +273,46 @@ for (const when of ['permission', 'recording']) {
   });
 }
 
+test('typing while recorded audio is processing retires the pending status', async () => {
+  const h = harness();
+  await h.record.click();
+  await h.record.click();
+  assert.match(h.status.textContent, /Turning your audio/);
+  h.transcript.input('Manual correction');
+  await settle();
+  assert.equal(h.transcript.value, 'Manual correction');
+  assert.equal(h.status.textContent, '');
+});
+
+test('editing an extracted transcript clears its obsolete result and saved summary', async () => {
+  const h = harness(() => draftResponse);
+  h.transcript.input('Trim Friday');
+  await h.byId('extract').click();
+  h.byId('save').click();
+  assert.match(h.status.textContent, /Draft extracted/);
+  assert.match(h.byId('saved').textContent, /Friday/);
+  h.transcript.input('Trim Saturday');
+  assert.equal(h.status.textContent, '');
+  assert.equal(h.byId('saved').textContent, '');
+  assert.equal(h.byId('day').value, '');
+});
+
+test('typing clears the previous error and allows a fresh extraction', async () => {
+  const h = harness(() => draftResponse);
+  await h.byId('extract').click();
+  assert.ok(h.status.classList.contains('error'));
+  h.transcript.input('Trim Friday');
+  assert.equal(h.status.classList.contains('error'), false);
+  assert.equal(h.status.textContent, '');
+  await h.byId('extract').click();
+  assert.match(h.status.textContent, /Draft extracted/);
+});
+
 test('typing a transcript discards active audio and allows a fresh recording', async () => {
   const h = harness();
   await h.record.click();
   h.transcript.input('Manual transcript');
+  assert.match(h.status.textContent, /Recording discarded/);
   h.recordings[0].finish();
   await settle();
   assert.equal(h.transcript.value, 'Manual transcript');

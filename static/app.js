@@ -179,7 +179,11 @@ by("sample-audio").addEventListener("click", async () => {
   }
 });
 
-transcript.addEventListener("input", invalidateReview);
+transcript.addEventListener("input", () => {
+  // Retire the previous result before invalidation can announce a discarded recording.
+  if (by("status").textContent) announce("");
+  invalidateReview();
+});
 by("sample-text").addEventListener("click", () => {
   invalidateReview();
   transcript.value = sampleText;
