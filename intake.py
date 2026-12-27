@@ -126,10 +126,16 @@ def _add_explicit_times(text, candidates):
     for match in _EXPLICIT_HOUR.finditer(text):
         # An attached identifier can prevent matching the first number.
         # Do not restart at a trailing fragment such as "ref123..5 pm".
+        part = match.groupdict()
         start = match.start("hour")
         if start and text[start - 1] == "." and text[:start].rstrip(".:")[-1:].isdecimal():
+            # Keep the entire token at the choice boundary. A bare
+            # reference number without a time cue is still unrelated.
+            if part["suffix"] or ":" in match.group():
+                while start and not text[start - 1].isspace() and text[start - 1] not in ",;।":
+                    start -= 1
+                unknown.add(_Match(start, match.end(), "time", ""))
             continue
-        part = match.groupdict()
         # In "शाम को 2 लोगों" the number is a count, not an invalid time
         # option. Leave the standalone daypart in the candidate list.
         if part["ko"] and not any(part[key] for key in ("at", "suffix", "minute", "dot_minute", "malformed")):
@@ -248,7 +254,7 @@ def _group_clock_periods(text, matches):
         # Unknown clock choices still own their daypart. Otherwise the
         # qualifier starts a correction and silently picks the last day.
         clock_text = text[clock.start:clock.end]
-        if not _EXPLICIT_HOUR.fullmatch(clock_text):
+        if clock.value and not _EXPLICIT_HOUR.fullmatch(clock_text):
             continue
         # A matching period retains the exact clock. Leave conflicting
         # cues blank so a user can confirm the intended time.

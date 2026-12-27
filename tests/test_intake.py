@@ -322,6 +322,15 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday at 5.30... thanks", "हेयरकट", "शुक्रवार", "5:30 बजे")
         self.fields("Haircut Friday...5:30 pm", "हेयरकट", "शुक्रवार", "शाम 5:30 बजे")
 
+    def test_cued_fragments_still_count_as_unresolved_choices(self):
+        for clock in ("ref123..5 pm", "v१.५ बजे", "ref3.5:30", "ref3.5:3"):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday {clock} or Saturday 6 pm", "हेयरकट")
+                self.fields(f"Haircut Saturday 6 pm या {clock} Friday evening", "हेयरकट")
+                self.fields(f"Haircut Friday 6 pm ya {clock}", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 6 pm or ref123..5", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+        self.fields("Haircut Friday ref123..5 pm, actually 6 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+
     def test_dotted_clock_boundaries_preserve_independent_times(self):
         self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
         self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
