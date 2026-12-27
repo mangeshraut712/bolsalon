@@ -108,6 +108,18 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday 17:30 evening", "हेयरकट", "शुक्रवार", "17:30 बजे")
         self.fields("Haircut Friday 5 pm morning", "हेयरकट", "शुक्रवार")
 
+    def test_midnight_is_night_in_both_clock_orders(self):
+        for slot in ("Friday 12:30 am", "Friday night 12:30 am",
+                     "Friday 12:30 a.m. night", "12:30 am Friday night",
+                     "शुक्रवार १२:३० am रात"):
+            with self.subTest(slot=slot):
+                self.fields("Haircut " + slot, "हेयरकट", "शुक्रवार", "रात 12:30 बजे")
+        self.fields("Haircut Friday 12:30 pm", "हेयरकट", "शुक्रवार", "दोपहर 12:30 बजे")
+        for slot in ("12:30 pm night", "night 12:30 pm", "12:30 am morning", "morning 12:30 am"):
+            with self.subTest(slot=slot):
+                self.fields("Haircut Friday " + slot, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 11:30 am", "हेयरकट", "शुक्रवार", "सुबह 11:30 बजे")
+
     def test_adjacent_period_preserves_rejections_and_corrections(self):
         self.fields("Haircut Friday 5 pm, not Saturday 6 pm evening",
                     "हेयरकट", "शुक्रवार", "शाम 5 बजे")

@@ -114,7 +114,14 @@ def _clock_value(part, period_text):
         period in ("दोपहर", "शाम") and suffix == "am"
     ):
         return ""
-    if not period:
+    # Resolve midnight and noon before comparing a trailing daypart.
+    # A prefixed daypart must agree with the same reading.
+    if hour == 12 and suffix in {"am", "pm"}:
+        expected = "रात" if suffix == "am" else "दोपहर"
+        if period and period != expected:
+            return ""
+        period = expected
+    elif not period:
         period = {"am": "सुबह", "pm": _pm_period(hour)}.get(suffix, "")
     shown = str(hour) if minute is None else f"{hour}:{minute:02d}"
     return f"{period} {shown} बजे".strip()
