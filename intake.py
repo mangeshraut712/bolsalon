@@ -273,11 +273,21 @@ def _attached_to_day(text, matches, index):
 
 
 def _group_clock_periods(text, matches):
-    """Treat '6 pm Saturday evening' as a clock with a trailing qualifier."""
+    """Apply a trailing daypart directly or across an intervening day."""
     grouped = []
     for match in matches:
         grouped.append(match)
-        if len(grouped) < 3 or match.key != "time" or match.value not in _PERIODS:
+        if len(grouped) < 2 or match.key != "time" or match.value not in _PERIODS:
+            continue
+        clock = grouped[-2]
+        # In "Saturday 6 pm evening" the daypart qualifies the clock.
+        # Leave punctuation and correction words as separate boundaries.
+        if (clock.key == "time" and _EXPLICIT_HOUR.fullmatch(text[clock.start:clock.end])
+                and not text[clock.end:match.start].strip()):
+            grouped[-2:] = [_Match(clock.start, match.end, "time",
+                                   _qualify_clock(clock.value, match.value))]
+            continue
+        if len(grouped) < 3:
             continue
         clock, day, period = grouped[-3:]
         if clock.key != "time" or day.key != "day":

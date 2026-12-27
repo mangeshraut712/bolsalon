@@ -98,6 +98,23 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut 5 pm Friday or 6 pm Friday evening", "हेयरकट", "शुक्रवार")
         self.fields("Haircut 5 pm Friday or 5 pm Friday morning", "हेयरकट", "शुक्रवार")
 
+    def test_day_first_clock_with_trailing_period_stays_one_choice(self):
+        for text in ("Haircut Friday 5 pm or Saturday 6 pm evening",
+                     "Haircut Friday 5 pm morning or Saturday 6 pm",
+                     "हेयरकट शुक्रवार ५ बजे शाम या शनिवार ६ बजे शाम"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट")
+        self.fields("Haircut Friday 5 pm or Saturday at 5 evening", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Haircut Friday 17:30 evening", "हेयरकट", "शुक्रवार", "17:30 बजे")
+        self.fields("Haircut Friday 5 pm morning", "हेयरकट", "शुक्रवार")
+
+    def test_adjacent_period_preserves_rejections_and_corrections(self):
+        self.fields("Haircut Friday 5 pm, not Saturday 6 pm evening",
+                    "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("हेयरकट शुक्रवार ५ बजे शाम नहीं", "हेयरकट")
+        self.fields("Haircut Friday 5 pm, actually morning", "हेयरकट", "शुक्रवार", "सुबह")
+        self.fields("Haircut Friday 5 pm or morning", "हेयरकट", "शुक्रवार")
+
     def test_trailing_period_qualifies_unlabeled_clocks(self):
         for text in ("Haircut at 5 Friday evening", "हेयरकट ५ बजे शुक्रवार शाम",
                      "Haircut 5 baje shukravar shaam"):
