@@ -22,7 +22,7 @@ function harness(fetchDraft, fetchSample) {
         classList: {add: (value) => classes.add(value), remove: (value) => classes.delete(value),
           toggle: (value, on) => on ? classes.add(value) : classes.delete(value), contains: (value) => classes.has(value)},
         addEventListener: (event, task) => listeners.set(event, task),
-        click: () => listeners.get('click')(), focus() { focused = id; },
+        click: (event) => listeners.get('click')(event), pointerDown: () => listeners.get('pointerdown')(), focus() { focused = id; },
         input(value) { this.value = value; listeners.get('input')(); },
       });
     }
@@ -112,6 +112,21 @@ test('permission denial leaves control available for retry', async () => {
   assert.equal(h.record.ariaDisabled, 'false');
   assert.match(h.status.textContent, /Could not use the microphone/);
   await h.record.click(); assert.equal(h.recordings.length, 1);
+});
+
+test('a press begun during permission cannot stop recording but the next click can', async () => {
+  const h = harness();
+  const pending = h.record.click();
+  h.record.pointerDown();
+  await pending;
+  await h.record.click({detail: 1});
+  assert.equal(h.recordings[0].state, 'recording');
+  assert.equal(h.tracksStopped(), 0);
+  h.record.pointerDown();
+  await h.record.click({detail: 1});
+  await settle();
+  assert.equal(h.tracksStopped(), 1);
+  assert.deepEqual(h.requests, ['/api/transcribe']);
 });
 
 test('pending microphone access keeps Record focusable without starting twice', async () => {
