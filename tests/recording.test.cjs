@@ -18,6 +18,7 @@ function harness(fetchDraft, fetchSample, fetchTranscript) {
       const listeners = new Map();
       const classes = new Set();
       elements.set(id, {
+        upload(file) { this.files = [file]; listeners.get('change')({target: this}); },
         textContent: id === 'record' ? '● Record Hindi' : '', value: '', disabled: false,
         classList: {add: (value) => classes.add(value), remove: (value) => classes.delete(value),
           toggle: (value, on) => on ? classes.add(value) : classes.delete(value), contains: (value) => classes.has(value)},
@@ -43,7 +44,7 @@ function harness(fetchDraft, fetchSample, fetchTranscript) {
     }
   }
   class AudioContext {
-    async decodeAudioData() { return {duration: 1}; }
+    async decodeAudioData() { return {duration: byId('audio-file').duration ?? 1}; }
   }
   class OfflineAudioContext {
     createBufferSource() { return {connect() {}, start() {}}; }
@@ -68,6 +69,24 @@ function harness(fetchDraft, fetchSample, fetchTranscript) {
     tracksStopped: () => stoppedTracks, failNextPermission: () => {nextFailures = 1;}};
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('an overlong upload cannot silently submit only the first 30 seconds', async () => {
+  const h = harness();
+  const file = h.byId('audio-file');
+  h.transcript.input('Prior request');
+  file.duration = 30.1;
+  file.upload(new Blob(['long']));
+  await settle();
+  assert.deepEqual(h.requests, []);
+  assert.match(h.status.textContent, /30 seconds/);
+  assert.equal(h.transcript.value, 'Prior request');
+
+  file.duration = 30;
+  file.upload(new Blob(['limit']));
+  await settle();
+  assert.deepEqual(h.requests, ['/api/transcribe']);
+  assert.equal(h.transcript.value, 'sample');
+});
 
 test('recording error resets the control immediately and never submits failed audio', async () => {
   const h = harness(); await h.record.click();
