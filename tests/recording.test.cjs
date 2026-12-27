@@ -253,3 +253,62 @@ test('a failed sample download does not interrupt newer edits', async () => {
   assert.equal(h.byId('time').value, '5 pm');
   assert.deepEqual(h.requests, ['/sample-hi.wav']);
 });
+
+for (const when of ['permission', 'recording']) {
+  test(`saved corrections made during ${when} survive microphone transcription`, async () => {
+    const h = harness();
+    const ready = h.record.click();
+    if (when === 'recording') await ready;
+    h.byId('day').input('Friday');
+    h.byId('save').click();
+    h.byId('save').focus();
+    await ready;
+    await h.record.click();
+    await settle();
+    assert.equal(h.transcript.value, 'sample');
+    assert.equal(h.byId('day').value, 'Friday');
+    assert.match(h.byId('saved').textContent, /Friday/);
+    assert.equal(h.focused(), 'save');
+    assert.equal(h.tracksStopped(), 1);
+  });
+}
+
+test('typing a transcript discards active audio and allows a fresh recording', async () => {
+  const h = harness();
+  await h.record.click();
+  h.transcript.input('Manual transcript');
+  h.recordings[0].finish();
+  await settle();
+  assert.equal(h.transcript.value, 'Manual transcript');
+  assert.equal(h.tracksStopped(), 1);
+  assert.deepEqual(h.requests, []);
+  await h.record.click();
+  await h.record.click();
+  await settle();
+  assert.equal(h.transcript.value, 'sample');
+  assert.deepEqual(h.requests, ['/api/transcribe']);
+});
+
+test('choosing sample text while awaiting permission prevents a late recording', async () => {
+  const h = harness();
+  const pending = h.record.click();
+  h.byId('sample-text').click();
+  await pending;
+  assert.equal(h.recordings.length, 0);
+  assert.equal(h.tracksStopped(), 1);
+  assert.match(h.status.textContent, /Synthetic text/);
+});
+
+test('an earlier sample cannot interrupt a newer microphone recording', async () => {
+  const h = harness(null, () => ({ok: true, blob: async () => new Blob(['sample'])}));
+  const pending = h.byId('sample-audio').click();
+  await h.record.click();
+  await pending;
+  await settle();
+  assert.deepEqual(h.requests, ['/sample-hi.wav']);
+  assert.equal(h.recordings[0].state, 'recording');
+  await h.record.click();
+  await settle();
+  assert.deepEqual(h.requests, ['/sample-hi.wav', '/api/transcribe']);
+  assert.equal(h.tracksStopped(), 1);
+});
