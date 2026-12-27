@@ -97,9 +97,6 @@ def _clock_value(part, period_text):
     if not (cue or part["minute"]):
         return None
     minute_text = part["minute"] or (part["dot_minute"] if cue else None)
-    # "शाम को 2 लोगों" is a count. The connector needs another clock cue.
-    if period_text and part["ko"] and not (part["at"] or part["suffix"] or minute_text):
-        return None
     hour = int(part["hour"].translate(_DIGITS))
     minute = int(minute_text.translate(_DIGITS)) if minute_text else None
     suffix = (part["suffix"] or "").replace(".", "")
@@ -129,6 +126,10 @@ def _add_explicit_times(text, candidates):
     unknown = set()
     for match in _EXPLICIT_HOUR.finditer(text):
         part = match.groupdict()
+        # In "शाम को 2 लोगों" the number is a count, not an invalid time
+        # option. Leave the standalone daypart in the candidate list.
+        if part["ko"] and not any(part[key] for key in ("at", "suffix", "minute", "dot_minute", "malformed")):
+            continue
         value = None
         if not part["malformed"]:
             value = _clock_value(part, part["period"])

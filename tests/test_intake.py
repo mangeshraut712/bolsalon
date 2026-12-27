@@ -347,6 +347,12 @@ class IntakeTest(unittest.TestCase):
         self.fields("शुक्रवार शाम को 2 लोगों का हेयरकट", "हेयरकट", "शुक्रवार", "शाम")
         self.fields("सुबह को 2 फेशियल", "फेशियल", "", "सुबह")
 
+    def test_day_choices_preserve_dayparts_before_counts(self):
+        self.fields("शुक्रवार या शनिवार शाम को २ लोगों का हेयरकट", "हेयरकट", "", "शाम")
+        self.fields("Friday or Saturday सुबह को 2 फेशियल", "फेशियल", "", "सुबह")
+        self.fields("Friday or Saturday शाम को ५ बजे हेयरकट", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Friday or Saturday शाम को ५.३ बजे हेयरकट", "हेयरकट")
+
     def test_denied_day_ko_time_phrase_keeps_the_requested_slot(self):
         self.fields("फेशियल शनिवार शाम, शुक्रवार को सुबह नहीं", "फेशियल", "शनिवार", "शाम")
         self.fields("Haircut Friday morning, not Friday evening", "हेयरकट", "शुक्रवार", "सुबह")
