@@ -283,6 +283,13 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday 6 pm, version 1.2 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
         self.fields("Haircut 5.3 pm or 6 pm, actually 7 pm", "हेयरकट", "", "शाम 7 बजे")
 
+    def test_daypart_does_not_resolve_a_malformed_clock_choice(self):
+        for option in ("5:30.45 pm Saturday evening", "evening 5.3 pm Saturday",
+                       "५.३ बजे शनिवार शाम", "शाम को ५.३ बजे शनिवार"):
+            with self.subTest(option=option):
+                self.fields("Haircut 6 pm Friday or " + option, "हेयरकट")
+                self.fields("Haircut " + option + " or 6 pm Friday", "हेयरकट")
+
     def test_malformed_clocks_do_not_restart_after_a_decimal_point(self):
         for clock in ("5.3 pm", "5.7.26 pm", "5:30.45 pm", "5.30:45 pm",
                       "५.३ बजे", "५:३०.४५ बजे", "५.३०:४५ बजे"):

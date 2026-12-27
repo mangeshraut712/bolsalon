@@ -45,17 +45,20 @@ _PERIOD_RULES = _rules((
 ))
 _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
-_EXPLICIT_HOUR = re.compile(
+_CLOCK_START = (
     # Never restart at the fractional part of a malformed number ("5.3 pm").
     rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
     r"(?:(?P<at>\bat)\s+)?(?<![0-9०-९]\.)(?P<hour>[0-9०-९]{1,2})"
+)
+_EXPLICIT_HOUR = re.compile(
+    _CLOCK_START +
     # Only one separator is allowed. A dotted minute needs a clock cue
     # in _clock_value. A final sentence period may follow either format.
     r"(?::(?P<minute>[0-9०-९]{2})|\.(?P<dot_minute>[0-9०-९]{2}))?(?!\.[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
 )
 _MALFORMED_CLOCK = re.compile(
-    r"(?<![\w०-९.:/-])[0-9०-९]{1,2}(?:[.:][0-9०-९]+)+"
+    _CLOCK_START + r"(?:[.:][0-9०-९]+)+"
     r"\s*(?:बजे|baje|[ap]\.?m\.?)(?![\w०-९:/-])"
 )
 _PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितन[ाीे](?!\s*(?:बजे|baje))|दाम|भाव|खर्च|कीमत|क़ीमत")
@@ -233,7 +236,10 @@ def _group_clock_periods(text, matches):
         # the next one, e.g. "Friday at 5 pm Saturday evening".
         if _attached_to_day(text, grouped, len(grouped) - 3):
             continue
-        if not _EXPLICIT_HOUR.fullmatch(text[clock.start:clock.end]):
+        # Unknown clock choices still own their daypart. Otherwise the
+        # qualifier starts a correction and silently picks the last day.
+        clock_text = text[clock.start:clock.end]
+        if not (_EXPLICIT_HOUR.fullmatch(clock_text) or _MALFORMED_CLOCK.fullmatch(clock_text)):
             continue
         # A matching period retains the exact clock. Leave conflicting
         # cues blank so a user can confirm the intended time.
