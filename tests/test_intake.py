@@ -98,6 +98,35 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut 5 pm Friday or 6 pm Friday evening", "हेयरकट", "शुक्रवार")
         self.fields("Haircut 5 pm Friday or 5 pm Friday morning", "हेयरकट", "शुक्रवार")
 
+    def test_day_first_clock_with_trailing_period_stays_one_choice(self):
+        for text in ("Haircut Friday 5 pm or Saturday 6 pm evening",
+                     "Haircut Friday 5 pm morning or Saturday 6 pm",
+                     "हेयरकट शुक्रवार ५ बजे शाम या शनिवार ६ बजे शाम"):
+            with self.subTest(text=text):
+                self.fields(text, "हेयरकट")
+        self.fields("Haircut Friday 5 pm or Saturday at 5 evening", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Haircut Friday 17:30 evening", "हेयरकट", "शुक्रवार", "17:30 बजे")
+        self.fields("Haircut Friday 5 pm morning", "हेयरकट", "शुक्रवार")
+
+    def test_midnight_is_night_in_both_clock_orders(self):
+        for slot in ("Friday 12:30 am", "Friday night 12:30 am",
+                     "Friday 12:30 a.m. night", "12:30 am Friday night",
+                     "शुक्रवार १२:३० am रात"):
+            with self.subTest(slot=slot):
+                self.fields("Haircut " + slot, "हेयरकट", "शुक्रवार", "रात 12:30 बजे")
+        self.fields("Haircut Friday 12:30 pm", "हेयरकट", "शुक्रवार", "दोपहर 12:30 बजे")
+        for slot in ("12:30 pm night", "night 12:30 pm", "12:30 am morning", "morning 12:30 am"):
+            with self.subTest(slot=slot):
+                self.fields("Haircut Friday " + slot, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 11:30 am", "हेयरकट", "शुक्रवार", "सुबह 11:30 बजे")
+
+    def test_adjacent_period_preserves_rejections_and_corrections(self):
+        self.fields("Haircut Friday 5 pm, not Saturday 6 pm evening",
+                    "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("हेयरकट शुक्रवार ५ बजे शाम नहीं", "हेयरकट")
+        self.fields("Haircut Friday 5 pm, actually morning", "हेयरकट", "शुक्रवार", "सुबह")
+        self.fields("Haircut Friday 5 pm or morning", "हेयरकट", "शुक्रवार")
+
     def test_trailing_period_qualifies_unlabeled_clocks(self):
         for text in ("Haircut at 5 Friday evening", "हेयरकट ५ बजे शुक्रवार शाम",
                      "Haircut 5 baje shukravar shaam"):
@@ -116,6 +145,85 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut 17:30 Friday or 17:30 Saturday evening", "हेयरकट", "", "17:30 बजे")
         self.fields("Haircut 17:30 Friday morning", "हेयरकट", "शुक्रवार")
         self.fields("Haircut 5 am Friday evening", "हेयरकट", "शुक्रवार")
+
+    def test_contradictory_night_cue_cannot_retract_an_evening_slot(self):
+        for clock in ("night 9 am", "9 am night", "रात ९ a.m."):
+            with self.subTest(clock=clock):
+                self.fields("Friday 21:00, not Friday " + clock, "", "शुक्रवार", "21:00 बजे")
+                self.fields("Friday 21:00 or Saturday " + clock)
+        self.fields("Friday 21:00, not Friday night 9 pm")
+        self.fields("Friday night 1 am", "", "शुक्रवार", "रात 1 बजे")
+
+    def test_compatible_pm_dayparts_keep_the_spoken_label_and_clock_identity(self):
+        for spoken, hour, label in (("evening", 9, "शाम"), ("दोपहर", 5, "दोपहर"),
+                                    ("raat", 8, "रात")):
+            clock = f"{hour}:15 pm"
+            for slot in (f"Friday {spoken} {clock}", f"Friday {clock} {spoken}",
+                         f"{clock} Friday {spoken}"):
+                with self.subTest(slot=slot):
+                    expected = f"{label} {hour}:15 बजे"
+                    self.fields(slot, "", "शुक्रवार", expected)
+                    self.fields(f"{slot} or Saturday {clock}", "", "", expected)
+                    self.fields(f"{slot}, not Friday {hour + 12}:15")
+                    self.fields(f"{slot}, not Friday {hour}:15 am", "", "शुक्रवार", expected)
+
+    def test_24_hour_dayparts_match_their_spoken_pm_equivalents(self):
+        for label, hour in (("evening", 9), ("दोपहर", 5), ("raat", 8)):
+            first = f"Friday {label} {hour}:30 pm"
+            later = f"{hour + 12}:30"
+            for other in (f"Friday {later} {label}", f"{later} Friday {label}",
+                          f"Friday {label} {later}"):
+                with self.subTest(other=other):
+                    self.fields(f"{first}, not {other}")
+                    self.fields(f"{other} or Saturday {hour}:30 pm", "", "", later + " बजे")
+        for slot in ("13:30 night", "00:30 afternoon", "21:30 morning",
+                     "night 13:30", "afternoon 00:30", "morning 21:30"):
+            self.fields(f"Friday {slot}", "", "शुक्रवार")
+
+    def test_ambiguous_night_does_not_assume_an_afternoon_time(self):
+        for h in (4, 5, 6):
+            with self.subTest(hour=h):
+                slot = f"शुक्रवार रात {h} बजे"
+                for clock in (f"{h} pm", f"{h + 12}:00", f"{h} am"):
+                    self.fields(f"{slot} या शनिवार {clock}")
+                    self.fields(f"{slot}, शुक्रवार {clock} नहीं", "", "शुक्रवार", f"रात {h} बजे")
+                self.fields(f"{slot}, not {slot}")
+                self.fields(f"Friday night {h} pm", "", "शुक्रवार")
+                self.fields(f"Friday {h + 12}:00 night", "", "शुक्रवार")
+        self.fields("Friday night 7 pm, not Friday 19:00")
+
+    def test_early_night_readings_preserve_the_meridiem(self):
+        for slot in ("Friday night 1:30 am", "Friday 1:30 am night",
+                     "1:30 am Friday night", "शुक्रवार १:३० a.m. रात"):
+            with self.subTest(slot=slot):
+                self.fields(slot, "", "शुक्रवार", "रात 1:30 बजे")
+                self.fields("Friday 1:30 am, not " + slot)
+                self.fields("Saturday 1:30 am or " + slot, "", "", "सुबह 1:30 बजे")
+        for slot in ("night 1 pm", "1 pm night", "रात १ p.m."):
+            with self.subTest(slot=slot):
+                self.fields("Friday night 1 am, not Friday " + slot, "", "शुक्रवार", "रात 1 बजे")
+                self.fields("Friday night 1 am or Saturday " + slot)
+        self.fields("Friday morning 1 am night", "", "शुक्रवार")
+        self.fields("Friday night 1 am, not Friday 1 pm", "", "शुक्रवार", "रात 1 बजे")
+
+    def test_equivalent_clocks_withdraw_the_same_appointment(self):
+        for text in ("Friday 5 pm, not Friday 17:00 evening",
+                     "17:30 Friday, Friday 5:30 pm evening nahi",
+                     "शुक्रवार रात १२ बजे, ००:०० शुक्रवार रात नहीं"):
+            with self.subTest(text=text):
+                self.fields("Haircut " + text, "हेयरकट")
+        self.fields("Haircut Friday 5 pm, not 5:00 pm", "हेयरकट", "शुक्रवार")
+
+    def test_equivalent_choices_keep_the_first_clock_format(self):
+        self.fields("Haircut Friday 17:30 or Saturday 5:30 pm evening", "हेयरकट", "", "17:30 बजे")
+        self.fields("Haircut Friday 5 pm or 17:00 Saturday evening", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm, actually Saturday 17:00 evening",
+                    "हेयरकट", "शनिवार", "17:00 बजे")
+
+    def test_different_or_unqualified_clocks_do_not_retract_a_slot(self):
+        for rejected in ("Friday 5 am", "Friday 17:01 evening", "Friday at 5", "Saturday 17:00 evening"):
+            with self.subTest(rejected=rejected):
+                self.fields("Haircut Friday 5 pm, not " + rejected, "हेयरकट", "शुक्रवार", "शाम 5 बजे")
 
     def test_denied_clock_with_trailing_daypart_withdraws_both_fields(self):
         for text in ("हेयरकट ५ बजे शुक्रवार शाम नहीं।",
@@ -439,6 +547,17 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday शाम को २ लोगों या Saturday evening", "हेयरकट", "", "शाम")
         self.fields("Haircut Friday शाम को 2 या 3 लोगों", "हेयरकट", "शुक्रवार", "शाम")
         self.fields("Haircut Friday शाम को 2, actually Saturday 6 pm", "हेयरकट", "शनिवार", "शाम 6 बजे")
+
+    def test_party_size_after_a_qualified_clock_keeps_the_alternative(self):
+        for slot in ("शुक्रवार ५ बजे शाम", "५ बजे शुक्रवार शाम",
+                     "शुक्रवार १७:३० शाम", "शुक्रवार ५ pm सुबह"):
+            with self.subTest(slot=slot):
+                first = f"हेयरकट {slot} को २ लोगों के लिए"
+                self.fields(first + " या ६ बजे", "हेयरकट", "शुक्रवार")
+                self.fields(first + " या शनिवार ६ बजे", "हेयरकट")
+                self.fields(first + ", actually Saturday morning", "हेयरकट", "शनिवार", "सुबह")
+        self.fields("हेयरकट शुक्रवार ५ बजे शाम को २ लोगों या शनिवार शाम ५ बजे",
+                    "हेयरकट", "", "शाम 5 बजे")
 
     def test_full_party_size_phrase_preserves_choices_and_corrections(self):
         first = "हेयरकट शुक्रवार शाम को २ लोगों के लिए"

@@ -43,8 +43,11 @@ _PERIOD_RULES = _rules((
     (r"evening|शाम|shaam|sham", "शाम"),
     (r"night|रात|raat", "रात"),
 ))
+_EARLY_NIGHT_HOURS = {1, 2, 3}
+_LATE_NIGHT_HOURS = {7, 8, 9, 10, 11}
 _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
+_TRAILING_PERIOD = re.compile(rf"(?:{_PERIOD_PATTERN})\Z")
 _EXPLICIT_HOUR = re.compile(
     rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
     r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]+)"
@@ -90,6 +93,17 @@ def _pm_period(hour):
     return "रात" if hour % 12 >= 9 else "दोपहर"
 
 
+def _compatible_period(hour, period):
+    """Compare a spoken daypart with the hour on a 24-hour clock."""
+    if hour == 0:
+        return period == "रात"
+    if hour < 12:
+        return period == "सुबह" or (hour in _EARLY_NIGHT_HOURS and period == "रात")
+    if hour == 12:
+        return period == "दोपहर"
+    return period in {"दोपहर", "शाम"} or (hour - 12 in _LATE_NIGHT_HOURS and period == "रात")
+
+
 def _clock_value(part, period_text):
     """Normalize one reading of a clock match, keeping invalid inputs unknown."""
     cue = bool(period_text or part["at"] or part["suffix"])
@@ -99,8 +113,7 @@ def _clock_value(part, period_text):
     hour = int(part["hour"].translate(_DIGITS))
     minute = int(minute_text.translate(_DIGITS)) if minute_text else None
     suffix = (part["suffix"] or "").replace(".", "")
-    uses_meridiem = suffix in ("am", "pm") or period_text is not None
-    if hour > (12 if uses_meridiem else 23) or (uses_meridiem and hour == 0):
+    if hour > 23 or (suffix in {"am", "pm"} and not 1 <= hour <= 12):
         return None
     if minute is not None and minute >= 60:
         return None
@@ -108,14 +121,19 @@ def _clock_value(part, period_text):
         label for pattern, label in _PERIOD_RULES
         if period_text and pattern.fullmatch(period_text)
     ), "")
-    # Consume contradictory cues together so the standalone period cannot
-    # silently win. Night may span midnight and is not tied to one meridiem.
-    if (period == "सुबह" and suffix == "pm") or (
-        period in ("दोपहर", "शाम") and suffix == "am"
-    ):
-        return ""
-    if not period:
-        period = {"am": "सुबह", "pm": _pm_period(hour)}.get(suffix, "")
+    if suffix in {"am", "pm"}:
+        absolute_hour = hour % 12 + (12 if suffix == "pm" else 0)
+        if period and not _compatible_period(absolute_hour, period):
+            return ""
+        if not period:
+            period = _pm_period(hour) if suffix == "pm" else ("रात" if hour == 12 else "सुबह")
+    elif period and (hour == 0 or hour > 12):
+        # A daypart alone must not turn a party size or a decimal into a clock.
+        if not (part["at"] or part["minute"] or suffix):
+            return None
+        if not _compatible_period(hour, period):
+            return ""
+        period = ""
     shown = str(hour) if minute is None else f"{hour}:{minute:02d}"
     return f"{period} {shown} बजे".strip()
 
@@ -151,9 +169,6 @@ def _add_explicit_times(text, candidates, slot_text):
         value = None
         if len(part["hour"]) <= 2 and not part["malformed"]:
             value = _clock_value(part, part["period"])
-            if value is None and part["ko"]:
-                # A 24-hour reading can be valid without a 12-hour daypart.
-                value = _clock_value(part, None)
         if value is not None:
             candidates.append(_Match(match.start(), match.end() if value else unclear_end, "time", value))
         elif part["at"] or part["period"] or part["suffix"] or part["minute"] or ":" in match.group():
@@ -229,8 +244,10 @@ def _slot_words(text, before, after):
     gap = between.replace(",", " ").split()
     # A party size after a daypart belongs to the first option. Keep
     # the connector visible in "शाम को 2 या Saturday 6 pm".
-    if (before.value in _PERIODS and len(gap) >= 3 and gap[0] == "को"
-            and gap[1].isdecimal()):
+    # A grouped clock or day can end in the same spoken daypart even
+    # when its normalized value is a weekday, a 24-hour time or blank.
+    if (len(gap) >= 3 and gap[0] == "को" and gap[1].isdecimal()
+            and _TRAILING_PERIOD.search(text, before.start, before.end)):
         rest = gap[2:]
         if rest[:3] == ["लोगों", "के", "लिए"]:
             rest = rest[3:]
@@ -241,19 +258,23 @@ def _slot_words(text, before, after):
     return [word for word in gap if word not in _SLOT_PARTICLES]
 
 
-def _qualify_clock(value, period):
+def _qualify_clock(value, period, clock_text):
     """Apply a trailing daypart without overwriting explicit or conflicting cues."""
     if not value:
         return ""
     first = value.split()[0]
     if first in _PERIODS:
+        # Reuse the same meridiem check in either word order without
+        # overriding a second, conflicting daypart already in the clock.
+        clock = _EXPLICIT_HOUR.fullmatch(clock_text)
+        if clock and not clock["period"]:
+            return _clock_value(clock.groupdict(), period) or ""
         return value if first == period else ""
     hour = int(first.split(":")[0])
     if 1 <= hour <= 12:
         return f"{period} {value}"
     # Retain the original 24-hour notation, including minutes.
-    expected = "रात" if hour == 0 else _pm_period(hour)
-    return value if period == expected else ""
+    return value if _compatible_period(hour, period) else ""
 
 
 def _attached_to_day(text, matches, index):
@@ -273,11 +294,22 @@ def _attached_to_day(text, matches, index):
 
 
 def _group_clock_periods(text, matches):
-    """Treat '6 pm Saturday evening' as a clock with a trailing qualifier."""
+    """Apply a trailing daypart directly or across an intervening day."""
     grouped = []
     for match in matches:
         grouped.append(match)
-        if len(grouped) < 3 or match.key != "time" or match.value not in _PERIODS:
+        if len(grouped) < 2 or match.key != "time" or match.value not in _PERIODS:
+            continue
+        clock = grouped[-2]
+        # In "Saturday 6 pm evening" the daypart qualifies the clock.
+        # Leave punctuation and correction words as separate boundaries.
+        clock_text = text[clock.start:clock.end]
+        if (clock.key == "time" and _EXPLICIT_HOUR.fullmatch(clock_text)
+                and not text[clock.end:match.start].strip()):
+            grouped[-2:] = [_Match(clock.start, match.end, "time",
+                                   _qualify_clock(clock.value, match.value, clock_text))]
+            continue
+        if len(grouped) < 3:
             continue
         clock, day, period = grouped[-3:]
         if clock.key != "time" or day.key != "day":
@@ -299,7 +331,7 @@ def _group_clock_periods(text, matches):
             continue
         # A matching period retains the exact clock. Leave conflicting
         # cues blank so a user can confirm the intended time.
-        value = _qualify_clock(clock.value, period.value)
+        value = _qualify_clock(clock.value, period.value, clock_text)
         grouped[-3:] = [
             _Match(clock.start, clock.end, "time", value),
             _Match(day.start, period.end, "day", day.value),
@@ -325,6 +357,26 @@ def _denied_slot(text, slot_text, matches, index):
     if _TIME_DAY_GAP.fullmatch(slot_text[first.end:second.start]):
         return second, first
     return None
+
+
+def _slot_key(key, value):
+    """Compare normalized clocks without changing the draft's display format."""
+    if key != "time" or not value.endswith(" बजे"):
+        return value
+    period, _, clock = value.removesuffix(" बजे").rpartition(" ")
+    hour, _, minutes = clock.partition(":")
+    hour = int(hour)
+    # Keep unqualified 1–12 readings distinct from both AM and PM.
+    if not period and (hour == 0 or hour > 12):
+        period = "रात" if hour == 0 else _pm_period(hour)
+        hour = hour % 12 or 12
+    if period == "रात" and hour in _EARLY_NIGHT_HOURS:
+        period = "सुबह"
+    elif hour != 12 and (period in {"दोपहर", "शाम"}
+                         or (period == "रात" and hour in _LATE_NIGHT_HOURS)):
+        # Compare the clock, not the speaker's choice of PM label.
+        period = _pm_period(hour)
+    return period, hour, int(minutes or 0)
 
 
 def parse_transcript(text: str) -> dict:
@@ -375,14 +427,15 @@ def parse_transcript(text: str) -> dict:
         if denied:
             day, clock = denied
             # Sharing just one field does not retract a different appointment.
-            if day.value and clock.value and (draft["day"], draft["time"]) == (day.value, clock.value):
+            if (day.value and clock.value and draft["day"] == day.value
+                    and _slot_key("time", draft["time"]) == _slot_key("time", clock.value)):
                 draft["day"] = draft["time"] = ""
             skip_next = True
             continue
         prefix = bool(_PREFIX_NEGATIVE.search(text[:candidate.start]))
         suffix = bool(_POSTFIX_NEGATIVE.match(text[candidate.end:]))
         if prefix or suffix:
-            if draft[candidate.key] == candidate.value:
+            if _slot_key(candidate.key, draft[candidate.key]) == _slot_key(candidate.key, candidate.value):
                 draft[candidate.key] = ""
         else:
             # Compare each field across adjacent choices. Friday or Saturday
@@ -403,8 +456,8 @@ def parse_transcript(text: str) -> dict:
                     current_slot.clear()
                     slot_values.clear()
             current_slot.add(candidate.key)
-            values = slot_values.setdefault(candidate.key, set())
-            values.add(candidate.value)
-            draft[candidate.key] = candidate.value if len(values) == 1 else ""
+            values = slot_values.setdefault(candidate.key, {})
+            first = values.setdefault(_slot_key(candidate.key, candidate.value), candidate.value)
+            draft[candidate.key] = first if len(values) == 1 else ""
             previous = candidate
     return draft
