@@ -187,7 +187,36 @@ test('retry while a cleared permission request is pending records only the retry
 
 const draftResponse = {ok: true, json: async () => ({draft: {service: 'Trim', day: 'Friday', time: '5 pm'}})};
 
+test('completing an extracted draft removes the missing detail warning', async () => {
+  const h = harness(() => ({ok: true, json: async () => ({draft: {service: '', day: 'Friday', time: '5 pm'}})}));
+  h.transcript.input('Friday at five');
+  await h.byId('extract').click();
+  assert.match(h.byId('warnings').textContent, /missing or unclear/);
+  h.byId('service').input('Trim');
+  assert.match(h.byId('warnings').textContent, /not a booking/);
+  assert.deepEqual(h.requests, ['/api/draft']);
+});
+
 for (const field of ['service', 'day', 'time']) {
+  test(`review guidance tracks corrections to ${field} and treats whitespace as missing`, async () => {
+    const h = harness(() => draftResponse);
+    h.transcript.input('Trim Friday at five');
+    await h.byId('extract').click();
+    const guidance = h.byId('warnings');
+    const complete = guidance.textContent;
+    assert.match(complete, /not a booking/);
+    h.byId(field).input('   ');
+    assert.ok(guidance.textContent.includes(`Still missing: ${field}.`));
+    h.byId('save').click();
+    assert.match(h.byId('saved').textContent, /Not booked or sent/);
+    h.byId(field).input('Correction');
+    assert.match(guidance.textContent, /not a booking/);
+    assert.doesNotMatch(guidance.textContent, /missing/);
+    assert.equal(h.byId('saved').textContent, '');
+    h.clear.click();
+    assert.match(guidance.textContent, /never check availability/);
+  });
+
   test(`late extraction cannot replace a reviewed ${field} or take focus`, async () => {
     let finish;
     const h = harness(() => new Promise(resolve => { finish = resolve; }));

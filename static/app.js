@@ -213,6 +213,10 @@ by("extract").addEventListener("click", async () => {
 let savedDraft = null;
 fields.forEach((name) => by(name).addEventListener("input", () => {
   ++reviewEdits;
+  const missing = fields.filter((field) => !by(field).value.trim());
+  by("warnings").textContent = missing.length
+    ? `Still missing: ${missing.join(", ")}. Ask the customer or leave those fields blank.`
+    : "Check the edited service and preferred slot. This is not a booking.";
   savedDraft = null;
   by("saved").textContent = "";
 }));
