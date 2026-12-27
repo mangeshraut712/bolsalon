@@ -129,7 +129,9 @@ def _add_explicit_times(text, candidates, slot_text):
         part = match.groupdict()
         # Leave a sentence stop after an unclear reading outside the
         # token. Keep the punctuation of an abbreviation like "p.m.".
-        unclear_end = match.end() - 1 if part["suffix"] in {"am.", "pm."} else match.end()
+        unclear_end = match.end()
+        if part["suffix"] in {"am.", "pm."} and not _POSTFIX_NEGATIVE.match(text[unclear_end:]):
+            unclear_end -= 1
         start = match.start("hour")
         if start and text[start - 1] == "." and text[:start].rstrip(".:")[-1:].isdecimal():
             # Keep the entire token at the choice boundary. A bare
@@ -140,14 +142,7 @@ def _add_explicit_times(text, candidates, slot_text):
                 boundary = max((m.end for m in candidates if m.end <= start), default=0)
                 while start > boundary and not slot_text[start - 1].isspace() and text[start - 1] not in ",;":
                     start -= 1
-                # Only bridge punctuation directly joining a fragment to
-                # a field, as in "ref123.5 pm...Friday".
-                end = unclear_end
-                while end < len(text) and text[end] in ".।":
-                    end += 1
-                if not any(m.start == end for m in candidates):
-                    end = unclear_end
-                unknown.add(_Match(start, end, "time", ""))
+                unknown.add(_Match(start, unclear_end, "time", ""))
             continue
         # In "शाम को 2 लोगों" the number is a count, not an invalid time
         # option. Leave the standalone daypart in the candidate list.
@@ -168,6 +163,21 @@ def _add_explicit_times(text, candidates, slot_text):
 
     if not unknown:
         return
+    # Only absorb punctuation directly joining a malformed clock to an
+    # adjacent field. A space or a word like "or" starts a separate gap.
+    starts = {field.start for field in candidates}
+    ends = {field.end for field in candidates}
+    attached = set()
+    for clock in unknown:
+        start, end = clock.start, clock.end
+        while start and text[start - 1] in ".।":
+            start -= 1
+        while end < len(text) and text[end] in ".।":
+            end += 1
+        attached.add(_Match(start if start in ends else clock.start,
+                            end if end in starts else clock.end, "time", ""))
+    unknown = attached
+
     # A daypart belongs to its unclear clock, just as in "evening 5.3 pm".
     # Services are recorded separately and do not split an appointment.
     slots = []

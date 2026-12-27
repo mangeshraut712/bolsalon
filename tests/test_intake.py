@@ -377,6 +377,19 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut 5 p.m. Friday evening", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
         self.fields("Haircut Friday 5 pm. nahi", "हेयरकट")
 
+    def test_rejection_after_pm_period_still_applies_to_the_whole_slot(self):
+        for clock in ("morning 5 pm.", "5.3 pm.", "ref123.5 pm.", "evening 6 am."):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Saturday 6 pm, Friday {clock} nahi", "हेयरकट", "शनिवार", "शाम 6 बजे")
+        self.fields("हेयरकट सुबह ५ pm. नहीं", "हेयरकट")
+
+    def test_punctuation_attaches_only_directly_adjacent_malformed_options(self):
+        for option in ("Friday.5.3 pm", "५.३ बजे।शुक्रवार", "Friday evening.5.3 pm", "Friday 5::3 pm।evening"):
+            with self.subTest(option=option):
+                self.fields(f"Haircut {option} or Saturday 6 pm", "हेयरकट")
+                self.fields(f"Haircut Saturday 6 pm या {option}", "हेयरकट")
+        self.fields("Haircut Saturday 5.3 pm. or Friday evening", "हेयरकट", "शुक्रवार", "शाम")
+
     def test_dotted_clock_boundaries_preserve_independent_times(self):
         self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
         self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
