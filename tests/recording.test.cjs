@@ -308,6 +308,21 @@ test('typing clears the previous error and allows a fresh extraction', async () 
   assert.match(h.status.textContent, /Draft extracted/);
 });
 
+test('another microphone request separates consecutive discard notices', async () => {
+  const h = harness();
+  for (const text of ['Friday', 'Friday evening']) {
+    const pending = h.record.click();
+    assert.match(h.status.textContent, /Requesting microphone access/);
+    h.transcript.input(text);
+    assert.match(h.status.textContent, /Recording discarded/);
+    await pending;
+    assert.match(h.status.textContent, /Recording discarded/);
+  }
+  assert.equal(h.tracksStopped(), 2);
+  assert.equal(h.recordings.length, 0);
+  assert.deepEqual(h.requests, []);
+});
+
 test('typing a transcript discards active audio and allows a fresh recording', async () => {
   const h = harness();
   await h.record.click();

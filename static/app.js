@@ -128,6 +128,7 @@ record.addEventListener("click", async () => {
   recording = session;
   try {
     record.disabled = true;
+    announce("Requesting microphone access…");
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
     if (recording !== session) {
       stream.getTracks().forEach((track) => track.stop());
