@@ -176,6 +176,13 @@ def _nonoverlap(candidates):
 
 def _slot_words(text, before, after):
     gap = text[before.end:after.start].replace(",", " ").split()
+    # A party size after a daypart belongs to the first option. Keep
+    # the connector visible in "शाम को 2 या Saturday 6 pm".
+    if (before.value in _PERIODS and len(gap) >= 3 and gap[0] == "को"
+            and gap[1].isdecimal()):
+        start = 3 if gap[2] in {"लोगों", "लोग", "people"} else 2
+        if start < len(gap) and gap[start] in _ALTERNATIVES:
+            gap = gap[start:]
     return [word for word in gap if word not in _SLOT_PARTICLES]
 
 
