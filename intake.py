@@ -46,13 +46,12 @@ _PERIOD_RULES = _rules((
 _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
 _EXPLICIT_HOUR = re.compile(
-    rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
+    # Never restart at the fractional part of a malformed number ("5.3 pm").
+    rf"(?<![0-9०-९]\.)(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
     r"(?:(?P<at>\bat)\s+)?(?P<hour>[0-9०-९]{1,2})"
-    r"(?::(?P<minute>[0-9०-९]{2}))?"
-    # "5.30 pm" / "शाम 5.30 बजे": a dotted minute counts only with its own time cue.
-    # A sentence-ending period is fine ("at 5.30."), but "5.30.2026" or "5.305" is not a
-    # time, and the bare hour must not survive on its own either.
-    r"(?:\.(?P<dot_minute>[0-9०-९]{2})(?![0-9०-९]|\.[0-9०-९]))?(?!\.[0-9०-९])"
+    # Only one separator is allowed. A dotted minute needs a clock cue
+    # in _clock_value. A final sentence period may follow either format.
+    r"(?::(?P<minute>[0-9०-९]{2})|\.(?P<dot_minute>[0-9०-९]{2}))?(?!\.[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
 )
 _PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितन[ाीे](?!\s*(?:बजे|baje))|दाम|भाव|खर्च|कीमत|क़ीमत")

@@ -272,6 +272,18 @@ class IntakeTest(unittest.TestCase):
         self.fields("haircut at 5.305", "हेयरकट")
         self.fields("haircut at 5.30.2026", "हेयरकट")
 
+    def test_malformed_clocks_do_not_restart_after_a_decimal_point(self):
+        for clock in ("5.3 pm", "5.7.26 pm", "5:30.45 pm", "5.30:45 pm",
+                      "५.३ बजे", "५:३०.४५ बजे", "५.३०:४५ बजे"):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday at {clock}", "हेयरकट", "शुक्रवार")
+
+    def test_dotted_clock_boundaries_preserve_independent_times(self):
+        self.fields("Haircut Friday 6 pm, version 1.2 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+        self.fields("Haircut Friday at 5.3 pm, actually 6.15 pm", "हेयरकट", "शुक्रवार", "शाम 6:15 बजे")
+        self.fields("Haircut Friday.5:30 pm", "हेयरकट", "शुक्रवार", "शाम 5:30 बजे")
+        self.fields("हेयरकट शुक्रवार ५.३० बजे।", "हेयरकट", "शुक्रवार", "5:30 बजे")
+
     def test_invalid_dotted_times_are_not_silently_accepted(self):
         self.fields("book haircut 10.75 pm", "हेयरकट")
         # 13 pm does not exist; the hour must not leak through as "13 बजे".
