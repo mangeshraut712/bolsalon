@@ -177,6 +177,11 @@ def _add_explicit_times(text, candidates, slot_text):
     slots = _group_clock_periods(slot_text, slots)
     options = set()
     for i, (left, right) in enumerate(zip(slots, slots[1:])):
+        # Keep an unclear clock in a rejected slot so the day cannot
+        # survive as a correction, e.g. "Saturday 5.3 pm nahi".
+        if left in unknown or right in unknown:
+            if _denied_slot(text, slot_text, slots, i):
+                options.update((left, right))
         words = _slot_words(slot_text, left, right)
         if len(words) != 1 or words[0] not in _ALTERNATIVES:
             continue
@@ -200,7 +205,7 @@ def _nonoverlap(candidates):
 
 
 def _slot_words(text, before, after):
-    between = text[before.end:after.start].replace("(", " ").replace(")", " ")
+    between = text[before.end:after.start]
     if (before.key == "time" and not before.value) or (after.key == "time" and not after.value):
         between = between.replace("।", " ").replace(".", " ")
     gap = between.replace(",", " ").split()
@@ -284,7 +289,7 @@ def _group_clock_periods(text, matches):
     return grouped
 
 
-def _denied_slot(text, matches, index):
+def _denied_slot(text, slot_text, matches, index):
     """Return the rejected day and time together, in either spoken order."""
     first, second = matches[index:index + 2]
     if {first.key, second.key} != {"day", "time"}:
@@ -293,13 +298,13 @@ def _denied_slot(text, matches, index):
             or _POSTFIX_NEGATIVE.match(text[second.end:])):
         return None
     if first.key == "day":
-        if _DAY_TIME_GAP.fullmatch(text[first.end:second.start]):
+        if _DAY_TIME_GAP.fullmatch(slot_text[first.end:second.start]):
             return first, second
         return None
     # In "Friday 5 pm Saturday nahi", 5 pm already belongs to Friday.
-    if _attached_to_day(text, matches, index):
+    if _attached_to_day(slot_text, matches, index):
         return None
-    if _TIME_DAY_GAP.fullmatch(text[first.end:second.start]):
+    if _TIME_DAY_GAP.fullmatch(slot_text[first.end:second.start]):
         return second, first
     return None
 
@@ -313,6 +318,8 @@ def parse_transcript(text: str) -> dict:
     """
     draft = {"service": "", "day": "", "time": ""}
     text = unicodedata.normalize("NFC", text).casefold().strip()
+    # Parentheses can group either an alternative or a rejected appointment.
+    text = text.replace("(", " ").replace(")", " ")
     if not text:
         return draft
     if _PRICE.search(text) and not _BOOKING.search(text):
@@ -346,7 +353,7 @@ def parse_transcript(text: str) -> dict:
             skip_next = False
             continue
         following = chosen[i + 1] if i + 1 < len(chosen) else None
-        denied = _denied_slot(text, chosen, i) if following else None
+        denied = _denied_slot(text, slot_text, chosen, i) if following else None
         if denied:
             day, clock = denied
             # Sharing just one field does not retract a different appointment.

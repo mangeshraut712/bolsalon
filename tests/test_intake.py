@@ -357,6 +357,17 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday (5 pm) or Saturday 6 pm, actually Sunday 7 pm",
                     "हेयरकट", "रविवार", "शाम 7 बजे")
 
+    def test_rejected_grouped_slots_cannot_replace_the_kept_appointment(self):
+        for rejected in ("not (Saturday 6 pm)", "not Saturday (5.3 pm)", "(५.३ बजे शनिवार) नहीं",
+                         "Saturday 5.3 pm nahi", "not Friday haircut 6 pm", "6 pm हेयरकट Friday नहीं",
+                         "Saturday (haircut 5.3 pm) nahi", "not (Friday 5.3 pm)"):
+            with self.subTest(rejected=rejected):
+                self.fields(f"Haircut Friday 5 pm, {rejected}", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm, (5 pm Friday) nahi", "हेयरकट")
+        self.fields("Haircut not (5.3 pm), Friday evening", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("Haircut Friday haircut 5 pm Saturday nahi", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut, not haircut Saturday 6 pm", "", "शनिवार", "शाम 6 बजे")
+
     def test_dotted_clock_boundaries_preserve_independent_times(self):
         self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
         self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
