@@ -127,6 +127,9 @@ def _add_explicit_times(text, candidates, slot_text):
         # An attached identifier can prevent matching the first number.
         # Do not restart at a trailing fragment such as "ref123..5 pm".
         part = match.groupdict()
+        # Leave a sentence stop after an unclear reading outside the
+        # token. Keep the punctuation of an abbreviation like "p.m.".
+        unclear_end = match.end() - 1 if part["suffix"] in {"am.", "pm."} else match.end()
         start = match.start("hour")
         if start and text[start - 1] == "." and text[:start].rstrip(".:")[-1:].isdecimal():
             # Keep the entire token at the choice boundary. A bare
@@ -135,9 +138,16 @@ def _add_explicit_times(text, candidates, slot_text):
                 # Stop at an existing field, even with no whitespace
                 # between it and the identifier ("Friday.ref123.5 pm").
                 boundary = max((m.end for m in candidates if m.end <= start), default=0)
-                while start > boundary and not slot_text[start - 1].isspace() and text[start - 1] not in ",;।":
+                while start > boundary and not slot_text[start - 1].isspace() and text[start - 1] not in ",;":
                     start -= 1
-                unknown.add(_Match(start, match.end(), "time", ""))
+                # Only bridge punctuation directly joining a fragment to
+                # a field, as in "ref123.5 pm...Friday".
+                end = unclear_end
+                while end < len(text) and text[end] in ".।":
+                    end += 1
+                if not any(m.start == end for m in candidates):
+                    end = unclear_end
+                unknown.add(_Match(start, end, "time", ""))
             continue
         # In "शाम को 2 लोगों" the number is a count, not an invalid time
         # option. Leave the standalone daypart in the candidate list.
@@ -150,11 +160,11 @@ def _add_explicit_times(text, candidates, slot_text):
                 # A 24-hour reading can be valid without a 12-hour daypart.
                 value = _clock_value(part, None)
         if value is not None:
-            candidates.append(_Match(match.start(), match.end(), "time", value))
+            candidates.append(_Match(match.start(), match.end() if value else unclear_end, "time", value))
         elif part["at"] or part["period"] or part["suffix"] or part["minute"] or ":" in match.group():
             # Never let an invalid option select the other time by default.
             # Uncued decimals and unrelated counts remain outside the draft.
-            unknown.add(_Match(match.start(), match.end(), "time", ""))
+            unknown.add(_Match(match.start(), unclear_end, "time", ""))
 
     if not unknown:
         return
@@ -206,8 +216,6 @@ def _nonoverlap(candidates):
 
 def _slot_words(text, before, after):
     between = text[before.end:after.start]
-    if (before.key == "time" and not before.value) or (after.key == "time" and not after.value):
-        between = between.replace("।", " ").replace(".", " ")
     gap = between.replace(",", " ").split()
     # A party size after a daypart belongs to the first option. Keep
     # the connector visible in "शाम को 2 या Saturday 6 pm".

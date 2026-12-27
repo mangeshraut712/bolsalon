@@ -368,6 +368,15 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday haircut 5 pm Saturday nahi", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
         self.fields("Haircut, not haircut Saturday 6 pm", "", "शनिवार", "शाम 6 बजे")
 
+    def test_sentence_stops_separate_unclear_clocks_from_later_requests(self):
+        self.fields("हेयरकट सुबह ५ pm। शुक्रवार शाम", "हेयरकट", "शुक्रवार", "शाम")
+        for first in ("Saturday morning 5 pm", "Saturday 5.3 pm", "Saturday ref123.5 pm"):
+            for gap in ("। ", ". ", "। or ", ". on "):
+                with self.subTest(first=first, gap=gap):
+                    self.fields(f"Haircut {first}{gap}Friday evening", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("Haircut 5 p.m. Friday evening", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm. nahi", "हेयरकट")
+
     def test_dotted_clock_boundaries_preserve_independent_times(self):
         self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
         self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
