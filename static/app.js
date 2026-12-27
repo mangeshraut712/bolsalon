@@ -45,7 +45,7 @@ async function convert(blob) {
   if (!blob.size || blob.size > 8_000_000) throw new Error("Choose a small recording under 30 seconds.");
   audioContext ||= new AudioContext();
   const decoded = await audioContext.decodeAudioData(await blob.arrayBuffer());
-  if (!Number.isFinite(decoded.duration) || decoded.duration <= 0 || decoded.duration > 30.2) {
+  if (!Number.isFinite(decoded.duration) || decoded.duration <= 0 || decoded.duration > 30) {
     throw new Error("Choose a recording no longer than 30 seconds.");
   }
   const output = new OfflineAudioContext(1, Math.min(480000, Math.max(1, Math.floor(decoded.duration * 16000))), 16000);
