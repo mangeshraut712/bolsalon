@@ -108,13 +108,25 @@ function releaseRecording(session) {
   recording = null;
   clearTimeout(session.timer);
   session.stream?.getTracks().forEach((track) => track.stop());
-  record.disabled = false;
+  record.ariaDisabled = "false";
   record.classList.remove("active");
   record.textContent = "● Record Hindi";
   return true;
 }
 
-record.addEventListener("click", async () => {
+// Keep keyboard focus on the same button as it becomes Stop. A press
+// started while permission is pending must not stop the new recording.
+record.addEventListener("keydown", (event) => {
+  if ((event.key === " " || event.key === "Enter") && (event.repeat || record.ariaDisabled === "true")) {
+    event.preventDefault();
+  }
+});
+let pressedWhilePending = false;
+record.addEventListener("pointerdown", () => {
+  pressedWhilePending = record.ariaDisabled === "true";
+});
+record.addEventListener("click", async (event) => {
+  if (record.ariaDisabled === "true" || (event?.detail > 0 && pressedWhilePending)) return;
   if (recording) {
     finishRecording(recording);
     return;
@@ -127,7 +139,7 @@ record.addEventListener("click", async () => {
   const session = {edits: reviewEdits};
   recording = session;
   try {
-    record.disabled = true;
+    record.ariaDisabled = "true";
     announce("Requesting microphone access…");
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
     if (recording !== session) {
@@ -151,7 +163,7 @@ record.addEventListener("click", async () => {
       announce("Could not record. Use an audio file or type.", true);
     }, {once: true});
     current.start();
-    record.disabled = false;
+    record.ariaDisabled = "false";
     record.textContent = "■ Stop recording";
     record.classList.add("active");
     announce("Recording now. Stop when you’re done.");

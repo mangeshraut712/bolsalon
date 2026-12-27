@@ -109,8 +109,25 @@ test('ordinary stop still resets control and transcribes once', async () => {
 test('permission denial leaves control available for retry', async () => {
   const h = harness(); h.failNextPermission(); await h.record.click();
   assert.equal(h.record.disabled, false);
+  assert.equal(h.record.ariaDisabled, 'false');
   assert.match(h.status.textContent, /Could not use the microphone/);
   await h.record.click(); assert.equal(h.recordings.length, 1);
+});
+
+test('pending microphone access keeps Record focusable without starting twice', async () => {
+  const h = harness();
+  const pending = h.record.click();
+  assert.equal(h.record.disabled, false);
+  assert.equal(h.record.ariaDisabled, 'true');
+  await h.record.click();
+  await pending;
+  assert.equal(h.recordings.length, 1);
+  assert.equal(h.recordings[0].state, 'recording');
+  assert.equal(h.record.ariaDisabled, 'false');
+  await h.record.click();
+  await settle();
+  assert.equal(h.tracksStopped(), 1);
+  assert.deepEqual(h.requests, ['/api/transcribe']);
 });
 
 test('clear releases the active track and discards audio even after a late stop', async () => {
