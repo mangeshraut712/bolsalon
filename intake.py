@@ -45,21 +45,14 @@ _PERIOD_RULES = _rules((
 ))
 _PERIODS = {label for _, label in _PERIOD_RULES}
 _PERIOD_PATTERN = "|".join(pattern.pattern for pattern, _ in _PERIOD_RULES)
-_CLOCK_START = (
+_EXPLICIT_HOUR = re.compile(
     # Never restart at the fractional part of a malformed number ("5.3 pm").
     rf"(?<![\w०-९:/-])(?:(?P<period>{_PERIOD_PATTERN})(?P<ko>\s+को(?=\s))?\s*)?"
     r"(?:(?P<at>\bat)\s+)?(?<![0-9०-९]\.)(?P<hour>[0-9०-९]{1,2})"
-)
-_EXPLICIT_HOUR = re.compile(
-    _CLOCK_START +
-    # Only one separator is allowed. A dotted minute needs a clock cue
-    # in _clock_value. A final sentence period may follow either format.
-    r"(?::(?P<minute>[0-9०-९]{2})|\.(?P<dot_minute>[0-9०-९]{2}))?(?!\.[0-9०-९])"
+    # Consume broken separators as one option, never as a shorter valid clock.
+    r"(?::(?P<minute>[0-9०-९]{2})|\.(?P<dot_minute>[0-9०-९]{2})"
+    r"|(?P<malformed>(?:[.:][0-9०-९]+)+))?(?!\.[0-9०-९])"
     r"\s*(?P<suffix>बजे|baje|[ap]\.?m\.?)?(?![\w०-९:/-])"
-)
-_MALFORMED_CLOCK = re.compile(
-    _CLOCK_START + r"(?:[.:][0-9०-९]+)+"
-    r"\s*(?:बजे|baje|[ap]\.?m\.?)(?![\w०-९:/-])"
 )
 _PRICE = _word(r"price|cost|charges?|how\s+much|rates?|कितन[ाीे](?!\s*(?:बजे|baje))|दाम|भाव|खर्च|कीमत|क़ीमत")
 _BOOKING = _word(
@@ -133,41 +126,41 @@ def _clock_value(part, period_text):
 
 def _add_explicit_times(text, candidates):
     """Recognize a clock time only with an explicit time cue."""
+    unknown = set()
     for match in _EXPLICIT_HOUR.finditer(text):
         part = match.groupdict()
-        value = _clock_value(part, part["period"])
-        if value is None and part["ko"]:
-            # Preserve clocks such as "रात को 21:30" that were independently
-            # valid before the connector attached a period's 12-hour rule.
-            value = _clock_value(part, None)
+        value = None
+        if not part["malformed"]:
+            value = _clock_value(part, part["period"])
+            if value is None and part["ko"]:
+                # A 24-hour reading can be valid without a 12-hour daypart.
+                value = _clock_value(part, None)
         if value is not None:
             candidates.append(_Match(match.start(), match.end(), "time", value))
+        elif part["at"] or part["period"] or part["suffix"] or part["minute"] or ":" in match.group():
+            # Never let an invalid option select the other time by default.
+            # Uncued decimals and unrelated counts remain outside the draft.
+            unknown.add(_Match(match.start(), match.end(), "time", ""))
 
-    # A malformed option in "5.3 pm Friday or 6 pm Saturday" is still
-    # a choice. Ignore unrelated numbers so they cannot erase a valid time.
-    unknown = {
-        _Match(m.start(), m.end(), "time", "")
-        for m in _MALFORMED_CLOCK.finditer(text)
-        if not _EXPLICIT_HOUR.fullmatch(m.group())
-    }
     if not unknown:
         return
-    slots = _nonoverlap([*candidates, *unknown])
-    previous_time = None
-    words = []
-    for index, slot in enumerate(slots):
-        if slot.key == "service":
-            previous_time = None
+    # Check each choice boundary independently. A day-only option
+    # between two clocks can have a different connector on each side.
+    slots = _group_clock_periods(text, _nonoverlap([*candidates, *unknown]))
+    options = set()
+    for i, (left, right) in enumerate(zip(slots, slots[1:])):
+        if "service" in (left.key, right.key):
             continue
-        if previous_time is not None:
-            words.extend(_slot_words(text, slots[index - 1], slot))
-            if slot.key == "day":
-                continue
-            if len(words) == 1 and words[0] in _ALTERNATIVES:
-                candidates.extend(unknown.intersection((previous_time, slot)))
-        if slot.key == "time":
-            previous_time = slot
-            words = []
+        words = _slot_words(text, left, right)
+        if len(words) != 1 or words[0] not in _ALTERNATIVES:
+            continue
+        options.update((left, right))
+        # The clock may be separated from the connector by its own day.
+        if left.key == "day" and i and not _slot_words(text, slots[i - 1], left):
+            options.add(slots[i - 1])
+        if right.key == "day" and i + 2 < len(slots) and not _slot_words(text, right, slots[i + 2]):
+            options.add(slots[i + 2])
+    candidates.extend(unknown & options)
 
 
 def _nonoverlap(candidates):
@@ -239,7 +232,7 @@ def _group_clock_periods(text, matches):
         # Unknown clock choices still own their daypart. Otherwise the
         # qualifier starts a correction and silently picks the last day.
         clock_text = text[clock.start:clock.end]
-        if not (_EXPLICIT_HOUR.fullmatch(clock_text) or _MALFORMED_CLOCK.fullmatch(clock_text)):
+        if not _EXPLICIT_HOUR.fullmatch(clock_text):
             continue
         # A matching period retains the exact clock. Leave conflicting
         # cues blank so a user can confirm the intended time.

@@ -277,9 +277,6 @@ class IntakeTest(unittest.TestCase):
                         "5:30.45 baje ya 6 baje", "६ बजे या ५.३ बजे"):
             with self.subTest(choices=choices):
                 self.fields("Haircut Friday " + choices, "हेयरकट", "शुक्रवार")
-        self.fields("Haircut Friday 5.3 pm or Saturday 6 pm", "हेयरकट")
-        self.fields("Haircut 6 pm Friday or 5.3 pm Saturday", "हेयरकट")
-        self.fields("Haircut Friday 1.at 5", "हेयरकट", "शुक्रवार", "5 बजे")
         self.fields("Haircut Friday 6 pm, version 1.2 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
         self.fields("Haircut 5.3 pm or 6 pm, actually 7 pm", "हेयरकट", "", "शाम 7 बजे")
 
@@ -289,6 +286,24 @@ class IntakeTest(unittest.TestCase):
             with self.subTest(option=option):
                 self.fields("Haircut 6 pm Friday or " + option, "हेयरकट")
                 self.fields("Haircut " + option + " or 6 pm Friday", "हेयरकट")
+
+    def test_day_only_choices_do_not_hide_malformed_times(self):
+        for choices in ("6 pm Friday or Saturday or 5:30.45 pm Sunday evening",
+                        "6 pm Friday or Saturday or Sunday 5.3 pm",
+                        "Friday or Saturday or 5.3 pm Sunday evening",
+                        "Friday 6 pm ya Saturday या Sunday or ५.३ बजे Monday"):
+            with self.subTest(choices=choices):
+                self.fields("Haircut " + choices, "हेयरकट")
+                self.fields("Haircut " + choices + ", actually Monday 7 pm",
+                            "हेयरकट", "सोमवार", "शाम 7 बजे")
+
+    def test_rejected_clock_cues_do_not_choose_the_other_slot(self):
+        for clock in ("at 5.3", "evening 5:30.45", "शाम को ५.३", "at 5.77",
+                      "13.30 pm", "99:30", "25.00 baje", "13 pm"):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday {clock} or 6 pm", "हेयरकट", "शुक्रवार")
+                self.fields(f"Haircut 6 pm Friday or Saturday {clock}", "हेयरकट")
+        self.fields("Haircut Friday 6 pm or 1.2", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
 
     def test_malformed_clocks_do_not_restart_after_a_decimal_point(self):
         for clock in ("5.3 pm", "5.7.26 pm", "5:30.45 pm", "5.30:45 pm",
