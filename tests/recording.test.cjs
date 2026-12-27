@@ -311,8 +311,12 @@ test('typing clears the previous error and allows a fresh extraction', async () 
 test('typing a transcript discards active audio and allows a fresh recording', async () => {
   const h = harness();
   await h.record.click();
-  h.transcript.input('Manual transcript');
-  assert.match(h.status.textContent, /Recording discarded/);
+  let typed = '';
+  for (const character of 'Manual transcript') {
+    typed += character;
+    h.transcript.input(typed);
+    assert.match(h.status.textContent, /Recording discarded/);
+  }
   h.recordings[0].finish();
   await settle();
   assert.equal(h.transcript.value, 'Manual transcript');

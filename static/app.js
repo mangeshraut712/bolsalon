@@ -56,12 +56,14 @@ async function convert(blob) {
   return pcmWav((await output.startRendering()).getChannelData(0));
 }
 
+const discardNotice = "Recording discarded. The new input takes priority.";
+
 function discardRecording() {
   if (!recording) return;
   const current = recording.recorder;
   releaseRecording(recording);
   if (current?.state === "recording") current.stop();
-  announce("Recording discarded. The new input takes priority.");
+  announce(discardNotice);
 }
 
 function invalidateReview() {
@@ -180,8 +182,9 @@ by("sample-audio").addEventListener("click", async () => {
 });
 
 transcript.addEventListener("input", () => {
-  // Retire the previous result before invalidation can announce a discarded recording.
-  if (by("status").textContent) announce("");
+  // The discard notice still applies while the user continues typing.
+  const status = by("status").textContent;
+  if (status && status !== discardNotice) announce("");
   invalidateReview();
 });
 by("sample-text").addEventListener("click", () => {
