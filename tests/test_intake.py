@@ -154,6 +154,19 @@ class IntakeTest(unittest.TestCase):
         self.fields("Friday 21:00, not Friday night 9 pm")
         self.fields("Friday night 1 am", "", "शुक्रवार", "रात 1 बजे")
 
+    def test_compatible_pm_dayparts_keep_the_spoken_label_and_clock_identity(self):
+        for spoken, hour, label in (("evening", 9, "शाम"), ("दोपहर", 5, "दोपहर"),
+                                    ("raat", 8, "रात")):
+            clock = f"{hour}:15 pm"
+            for slot in (f"Friday {spoken} {clock}", f"Friday {clock} {spoken}",
+                         f"{clock} Friday {spoken}"):
+                with self.subTest(slot=slot):
+                    expected = f"{label} {hour}:15 बजे"
+                    self.fields(slot, "", "शुक्रवार", expected)
+                    self.fields(f"{slot} or Saturday {clock}", "", "", expected)
+                    self.fields(f"{slot}, not Friday {hour + 12}:15")
+                    self.fields(f"{slot}, not Friday {hour}:15 am", "", "शुक्रवार", expected)
+
     def test_early_night_readings_preserve_the_meridiem(self):
         for slot in ("Friday night 1:30 am", "Friday 1:30 am night",
                      "1:30 am Friday night", "शुक्रवार १:३० a.m. रात"):

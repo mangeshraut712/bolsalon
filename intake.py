@@ -114,7 +114,13 @@ def _clock_value(part, period_text):
         expected = _pm_period(hour) if suffix == "pm" else ("रात" if hour == 12 else "सुबह")
         # Early morning can also be spoken as night, but "night 1 pm"
         # must never be mistaken for "night 1 am".
-        if period == "रात" and suffix == "am" and hour in _EARLY_NIGHT_HOURS:
+        if period == "रात":
+            if suffix == "am" and hour in _EARLY_NIGHT_HOURS:
+                expected = period
+            elif suffix == "pm" and 4 <= hour <= 11:
+                expected = period
+        elif suffix == "pm" and hour != 12 and period in {"दोपहर", "शाम"}:
+            # The spoken PM label can differ from our default split.
             expected = period
         if period and period != expected:
             return ""
@@ -361,6 +367,9 @@ def _slot_key(key, value):
         hour = hour % 12 or 12
     if period == "रात" and hour in _EARLY_NIGHT_HOURS:
         period = "सुबह"
+    elif hour != 12 and period in {"दोपहर", "शाम", "रात"}:
+        # Compare the clock, not the speaker's choice of PM label.
+        period = _pm_period(hour)
     return period, hour, int(minutes or 0)
 
 
