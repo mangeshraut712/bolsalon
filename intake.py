@@ -150,7 +150,7 @@ def _shared_clock_suffixes(text, clocks):
     pairs = list(zip(clocks, clocks[1:]))
     for forward in (False, True):
         for left, right in (pairs if forward else reversed(pairs)):
-            if text[left.end():right.start()].strip() not in _ALTERNATIVES:
+            if text[left.end():right.start()].replace(",", " ").strip() not in _ALTERNATIVES:
                 continue
             source, target = (left, right) if forward else (right, left)
             if target["suffix"] or any(m["period"] or m["malformed"] for m in (source, target)):
@@ -160,8 +160,9 @@ def _shared_clock_suffixes(text, clocks):
                 continue
             suffix = source["suffix"] or shared.get(source.start())
             # A 24-hour clock is already explicit, even beside an AM/PM choice.
-            if target["minute"] and (target["hour"].startswith(("0", "०"))
-                                     or not 1 <= int(target["hour"]) <= 12):
+            if (target["minute"] or target["at"]) and (
+                target["hour"].startswith(("0", "०")) or not 1 <= int(target["hour"]) <= 12
+            ):
                 continue
             if suffix:
                 # Inherit the cue, never the punctuation from another token.

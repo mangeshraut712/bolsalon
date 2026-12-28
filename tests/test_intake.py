@@ -73,6 +73,27 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday 06:00 or 06:00", "हेयरकट", "शुक्रवार", "6:00 बजे")
         self.fields("Haircut Friday 6:30 or 6:30 pm", "हेयरकट", "शुक्रवार", "शाम 6:30 बजे")
 
+    def test_at_cued_clocks_keep_their_24_hour_reading(self):
+        for clock, equivalent, first, second in (
+            ("at 17", "5 pm", "17 बजे", "शाम 5 बजे"),
+            ("at 17.30", "5.30 pm", "17:30 बजे", "शाम 5:30 बजे"),
+            ("at ००", "12 am", "0 बजे", "रात 12 बजे"),
+        ):
+            with self.subTest(clock=clock):
+                self.fields(f"Haircut Friday {clock} or {equivalent}", "हेयरकट", "शुक्रवार", first)
+                self.fields(f"Haircut Friday {equivalent} or {clock}", "हेयरकट", "शुक्रवार", second)
+        for choice in ("at 05 or 5 pm", "at ०५.३० या ५:३० pm"):
+            self.fields("Haircut Friday " + choice, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday at 5 or 5 pm", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_a_comma_does_not_break_shared_clock_alternatives(self):
+        for choice in ("5, or 6 pm", "5 pm, or 6", "५, या ६ बजे", "5 baje, ya 6"):
+            with self.subTest(choice=choice):
+                self.fields("Haircut Friday " + choice, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 5, or 5 pm", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm, or 6 people", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5, or 6 pm, actually 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
+
     def test_only_the_original_clock_owns_a_trailing_stop(self):
         for choice in ("25 or 5 pm.", "0 or 5 am.", "5 pm. or 25", "6 or 5 p.m."):
             with self.subTest(choice=choice):
