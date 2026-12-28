@@ -45,7 +45,8 @@
     <button type="button" id="sample-text" class="link">Use sample text</button>
   </div>
   <label for="transcript">Review transcript</label>
-  <textarea id="transcript" rows="3" maxlength="2000" placeholder="बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम।"></textarea>
+  <textarea id="transcript" rows="3" aria-describedby="transcript-limit" placeholder="बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम।"></textarea>
+  <p class="help" id="transcript-limit">Up to 2,000 characters. Review the full request before extracting.</p>
   <p class="help">Correct any words that the recognizer missed or type instead.</p>
   <button type="button" id="extract" class="quiet full">Extract preferred slot <span aria-hidden="true">→</span></button>
   <p class="notice" role="status" aria-live="polite" id="status">Nothing recorded yet.</p>

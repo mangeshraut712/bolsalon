@@ -605,3 +605,22 @@ test('Clear during re-extraction leaves the old draft discarded', async () => {
   assert.equal(h.byId('saved').textContent, '');
   assert.match(h.status.textContent, /Cleared/);
 });
+
+test('transcripts count Unicode code points and never submit a shortened correction', async () => {
+  const html = readFileSync(require('node:path').join(__dirname, '../static/index.html'), 'utf8');
+  // Browser maxlength counts UTF-16 units and silently clips pasted text.
+  const transcript = html.match(/<textarea\b[^>]*\bid="transcript"[^>]*>/i);
+  assert.ok(transcript);
+  assert.doesNotMatch(transcript[0], /\bmaxlength\s*=/i);
+  const h = harness(async () => draftResponse);
+  const limit = '🙂'.repeat(1994) + 'Monday';
+  h.transcript.input(limit + '!');
+  await h.byId('extract').click();
+  assert.deepEqual(h.requests, []);
+  assert.match(h.status.textContent, /2,000/);
+  assert.equal(h.transcript.value, limit + '!');
+
+  h.transcript.input(limit);
+  await h.byId('extract').click();
+  assert.deepEqual(h.requests, ['/api/draft']);
+});
