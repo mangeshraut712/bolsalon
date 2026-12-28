@@ -155,6 +155,21 @@ for (const [name, response] of [
   });
 }
 
+test('manual saves reject oversized fields without losing the final correction', async () => {
+  for (const name of ['service', 'day', 'time']) {
+    const h = harness();
+    const field = h.byId(name);
+    const limit = '🙂'.repeat(63) + ' Sunday';
+    field.input(limit + '!');
+    await h.byId('save').click();
+    assert.match(h.byId('saved').textContent, /70/);
+    assert.equal(field.value, limit + '!');
+    field.input(limit);
+    await h.byId('save').click();
+    assert.ok(h.byId('saved').textContent.includes(limit));
+  }
+});
+
 test('saving existing fields while audio is pending keeps the saved review', async () => {
   const h = harness(null, () => ({ok: true, blob: async () => new Blob(['sample'])}));
   h.byId('day').input('Friday');
@@ -607,6 +622,21 @@ for (const [name, failure] of [
     assert.equal(h.focused(), 'service');
   });
 }
+
+test('an over-limit save protects the correction from an earlier extraction', async () => {
+  const h = harness(() => draftResponse);
+  h.transcript.input('Trim on Friday');
+  const correction = '🙂'.repeat(71);
+  h.byId('day').input(correction);
+  const pending = h.byId('extract').click();
+  await h.byId('save').click();
+  await pending;
+  assert.equal(h.byId('day').value, correction);
+  assert.match(h.byId('saved').textContent, /Shorten the day/);
+  assert.equal(h.focused(), 'day');
+  await h.byId('extract').click();
+  assert.equal(h.byId('day').value, 'Friday');
+});
 
 test('a delayed draft fills the fields without moving focus back from Save', async () => {
   const draft = {service: 'Trim', day: 'Friday', time: '5 pm'};
