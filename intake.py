@@ -64,9 +64,9 @@ _BOOKING = _word(
 )
 # Keep correction words local to the field they introduce.
 _PREFIX_NEGATIVE = {
-    "service": re.compile(r"(?:^|[\s,;।])(?:not(?:\s+(?:a|the))?|no|मत)\s+$"),
-    "day": re.compile(r"(?:^|[\s,;।])(?:not(?:\s+on)?|मत)\s+$"),
-    "time": re.compile(r"(?:^|[\s,;।])(?:not(?:\s+(?:at|in\s+the))?|मत)\s+$"),
+    "service": re.compile(r"(?:^|[\s,;।])(?:(?:not|instead\s+of)(?:\s+(?:a|the))?|no|मत)\s+$"),
+    "day": re.compile(r"(?:^|[\s,;।])(?:(?:not|instead\s+of)(?:\s+on)?|मत)\s+$"),
+    "time": re.compile(r"(?:^|[\s,;।])(?:(?:not|instead\s+of)(?:\s+(?:at|in\s+the))?|मत)\s+$"),
 }
 # Same word set as _word(): the danda (U+0964) ends a sentence, it is not part of the word
 _POSTFIX_NEGATIVE = re.compile(r"^\s*(?:(?:को|ko)\s+)?(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
@@ -415,6 +415,83 @@ def _slot_key(key, value):
     return period, hour, int(minutes or 0)
 
 
+def _rejected_requests(text, services, slots):
+    """Keep a complete correction together when both options name all three fields."""
+    if len(services) < 2 or len(slots) < 4:
+        return set()
+    fields = sorted(services + slots, key=lambda field: field.start)
+    rejected = set()
+
+    def complete(group):
+        return (len({item.key for item in group}) == 3
+                and rejected.isdisjoint(group)
+                and all(re.fullmatch(r"(?:\s*,\s*|\s+)(?:(?:on|at|for|a|the|ko|को)\s+)*",
+                                     text[left.end:right.start])
+                        for left, right in zip(group, group[1:])))
+
+    def identity(group):
+        return {item.key: _slot_key(item.key, item.value) for item in group}
+
+    chain_end = None
+    for i in range(3, len(fields) - 2):
+        gap = text[fields[i - 1].end:fields[i].start]
+        marker = re.fullmatch(r"\s*,?\s*(not|instead\s+of)\s+(?:(?:a|the|on|at)\s+)?", gap)
+        # "No facial Friday evening" rejects the whole option. A comma
+        # after "no" instead introduces the corrected appointment.
+        reject_service = fields[i].key == "service" and re.fullmatch(r"\s*,?\s*no\s+", gap)
+        # A trailing नहीं can reject a second complete appointment. Require
+        # the pause so a lone service followed by a denied slot survives.
+        postfix = gap.strip() == "," and _POSTFIX_NEGATIVE.match(text[fields[i + 2].end:])
+        if not (marker or reject_service or postfix):
+            continue
+        # Consecutive rejections all refer to the first requested appointment.
+        if i != chain_end:
+            preferred = fields[i - 3:i]
+            if not complete(preferred):
+                continue
+        replacement = fields[i:i + 3]
+        if complete(replacement):
+            chain_end = i + 3
+            # Explicitly rejecting the very same appointment retracts it.
+            if (not marker or marker[1] == "not") and identity(preferred) == identity(replacement):
+                rejected.update(preferred)
+            rejected.update(replacement)
+    return rejected
+
+
+def _service_choice(text, services, slots):
+    # The day or time can separate the service from "or" in either option.
+    gap_text = list(text)
+    for slot in slots:
+        gap_text[slot.start:slot.end] = " " * (slot.end - slot.start)
+    gap_text = "".join(gap_text)
+    choices = set()
+    previous = None
+    for service in services:
+        # A rejected appointment can put its service after the day or time.
+        # Without an earlier service, the single service applies to both slots.
+        if previous is not None:
+            gap = gap_text[previous.end:service.start]
+            # "Haircut, not haircut" retracts the service itself. Only treat
+            # "not" as rejecting another appointment when a slot is present.
+            has_slot = gap != text[previous.end:service.start]
+            if (has_slot or "instead" in gap) and re.fullmatch(
+                r"[,\s]*(?:instead\s+of|not)\s+(?:(?:on|at)\s+)*(?:(?:a|the)\s+)?", gap
+            ):
+                continue
+        if (_PREFIX_NEGATIVE["service"].search(text[:service.start])
+                or _POSTFIX_NEGATIVE.match(text[service.end:])):
+            choices.discard(service.value)
+        else:
+            if previous is not None:
+                words = _slot_words(gap_text, previous, service)
+                if not words or words[0] not in _ALTERNATIVES or words[1:] not in ([], ["a"], ["the"]):
+                    choices.clear()
+            choices.add(service.value)
+        previous = service
+    return next(iter(choices)) if len(choices) == 1 else ""
+
+
 def parse_transcript(text: str) -> dict:
     """Return three reviewable requested fields, not availability or a booking.
 
@@ -435,15 +512,14 @@ def parse_transcript(text: str) -> dict:
     # Blank the span for slot comparisons without changing any offsets.
     services = []
     _add_matches(text, "service", _SERVICES, services)
+    services = _nonoverlap(services)
     chars = list(text)
-    for service in _nonoverlap(services):
-        chars[service.start:service.end] = " " * (service.end - service.start)
-        if (_PREFIX_NEGATIVE["service"].search(text[:service.start])
-                or _POSTFIX_NEGATIVE.match(text[service.end:])):
-            if draft["service"] == service.value:
-                draft["service"] = ""
-        else:
-            draft["service"] = service.value
+    for service in services:
+        # Mask the service article as well so "Friday or a facial Saturday"
+        # still leaves the two weekdays joined by just the alternative.
+        article = re.search(r"\b(?:a|the)\s+$", text[:service.start])
+        start = article.start() if article else service.start
+        chars[start:service.end] = " " * (service.end - start)
     slot_text = "".join(chars)
     candidates = []
     _add_matches(text, "day", _DAYS, candidates)
@@ -451,6 +527,11 @@ def parse_transcript(text: str) -> dict:
     _add_explicit_times(text, candidates, slot_text)
 
     chosen = _group_clock_periods(slot_text, _nonoverlap(candidates))
+    rejected = _rejected_requests(text, services, chosen)
+    if rejected:
+        services = [item for item in services if item not in rejected]
+        chosen = [item for item in chosen if item not in rejected]
+    draft["service"] = _service_choice(text, services, chosen)
     skip_next = False
     previous = None
     slot_values = {}
@@ -460,6 +541,17 @@ def parse_transcript(text: str) -> dict:
             skip_next = False
             continue
         following = chosen[i + 1] if i + 1 < len(chosen) else None
+        # A rejected service can have its own slot. Keep the requested slot
+        # in "haircut Friday instead of a facial Saturday". With no earlier
+        # slot, "haircut instead of a facial Friday" still requests Friday.
+        if previous is not None:
+            gap = slot_text[previous.end:candidate.start]
+            if (gap != text[previous.end:candidate.start]
+                    and re.fullmatch(r"[,\s]*(?:instead\s+of|not)\s+(?:(?:on|at)\s+)?", gap)):
+                if following and following.key != candidate.key:
+                    join = _DAY_TIME_GAP if candidate.key == "day" else _TIME_DAY_GAP
+                    skip_next = bool(join.fullmatch(slot_text[candidate.end:following.start]))
+                continue
         denied = _denied_slot(text, slot_text, chosen, i) if following else None
         if denied:
             day, clock = denied
