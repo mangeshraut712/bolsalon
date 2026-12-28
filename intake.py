@@ -478,10 +478,12 @@ def _rejected_requests(text, services, slots):
             for index, choice in enumerate(options):
                 if identity(choice) == identity(replacement):
                     rejected.update(choice)
-                    # Options run right to left. Mask the withdrawn words
-                    # and one connector so A or B or C still reads A or C.
-                    if index:
-                        spans.append((choice[0].start, options[index - 1][0].start))
+                    # Options run right to left. Remove the connector
+                    # before each withdrawn choice so adjacent withdrawals
+                    # cannot leave two "or"s between the surviving options.
+                    start = (options[index + 1][-1].end if index + 1 < len(options)
+                             else choice[0].start)
+                    spans.append((start, choice[-1].end))
         rejected.update(replacement)
         spans.append((fields[i - 1].end, end + (postfix.end() if postfix else 0)))
     return rejected, spans

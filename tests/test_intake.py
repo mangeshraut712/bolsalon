@@ -48,6 +48,18 @@ class IntakeTest(unittest.TestCase):
         self.fields(start + "haircut Saturday morning, not facial Friday evening",
                     "हेयरकट", "", "सुबह")
 
+    def test_withdrawing_last_choice_before_another_alternative(self):
+        start = "Haircut Monday morning or facial Friday evening, not facial Friday evening, or "
+        self.fields(start + "haircut Saturday morning", "हेयरकट", "", "सुबह")
+        self.fields(start + "threading Saturday afternoon")
+
+    def test_withdrawing_adjacent_choices_before_a_new_option(self):
+        choices = "Haircut Monday morning or facial Friday evening or threading Saturday afternoon"
+        for first, second in (("facial Friday evening", "threading Saturday afternoon"),
+                              ("threading Saturday afternoon", "facial Friday evening")):
+            self.fields(f"{choices}, not {first}, not {second}, or haircut Friday morning",
+                        "हेयरकट", "", "सुबह")
+
     def test_partial_slot_does_not_import_the_rejected_service(self):
         for option in ("Friday a facial", "a facial on Friday", "Friday haircut", "haircut Friday"):
             with self.subTest(option=option):
