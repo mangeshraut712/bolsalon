@@ -51,7 +51,7 @@ function harness(fetchDraft, fetchSample, fetchTranscript) {
     async startRendering() { return {getChannelData: () => new Float32Array(1)}; }
   }
   const context = {
-    document: {getElementById: byId}, navigator: {mediaDevices: {getUserMedia: async () => {
+    document: {getElementById: byId, get activeElement() { return focused && byId(focused); }}, navigator: {mediaDevices: {getUserMedia: async () => {
       if (nextFailures-- > 0) throw new Error('permission denied');
       return {getTracks: () => [{stop: () => ++stoppedTracks}]};
     }}}, MediaRecorder: Recorder, AudioContext, OfflineAudioContext, Blob,
@@ -300,6 +300,7 @@ test('a delayed sample updates the transcript without resetting newer edits or m
   assert.match(h.byId('saved').textContent, /Friday/);
   assert.equal(h.focused(), 'save');
 
+  h.byId('sample-audio').focus();
   await h.byId('sample-audio').click();
   await settle();
   assert.equal(h.byId('day').value, '');
@@ -401,6 +402,29 @@ for (const [name, failure] of [
     assert.equal(h.focused(), 'service');
   });
 }
+
+test('a delayed draft fills the fields without moving focus back from Save', async () => {
+  const draft = {service: 'Trim', day: 'Friday', time: '5 pm'};
+  const h = harness(() => ({ok: true, json: async () => ({draft})}));
+  h.transcript.value = 'Trim on Friday';
+  h.byId('extract').focus();
+  const pending = h.byId('extract').click();
+  h.byId('save').focus();
+  await pending;
+  assert.equal(h.byId('service').value, 'Trim');
+  assert.equal(h.focused(), 'save');
+});
+
+test('a delayed sample fills the transcript without taking focus from Extract', async () => {
+  const h = harness(null, () => ({ok: true, blob: async () => new Blob(['sample'])}));
+  h.byId('sample-audio').focus();
+  const pending = h.byId('sample-audio').click();
+  h.byId('extract').focus();
+  await pending;
+  await settle();
+  assert.equal(h.transcript.value, 'sample');
+  assert.equal(h.focused(), 'extract');
+});
 
 test('saving the current fields during extraction supersedes its response', async () => {
   let finish;
