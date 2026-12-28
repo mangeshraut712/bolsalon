@@ -34,6 +34,7 @@ textarea{resize:vertical;min-height:5.4rem}
 .help,.notice{font-size:.88rem}
 .full{justify-content:space-between;width:100%}
 .notice{min-height:1.55em;margin:.5rem 0 0;color:var(--moss)}
+#saved{overflow-wrap:anywhere}
 .notice.error{color:var(--red)}
 footer{padding:1.65rem 0;display:flex;gap:1rem;justify-content:space-between;color:var(--muted);font-size:.82rem}
 .visually-hidden,.skip:not(:focus){position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}

@@ -39,6 +39,12 @@ with sync_playwright() as p:
     mobile.get_by_role("button", name="Use sample text").click()
     mobile.get_by_role("button", name="Extract preferred slot").click()
     expect(mobile.locator("#day")).to_have_value("शुक्रवार")
+    service = "KeratinTreatmentWithHaircutAndBlowDryForLongHair"
+    mobile.locator("#service").fill(service)
+    mobile.get_by_role("button", name="Save reviewed draft").click()
+    saved = mobile.locator("#saved")
+    expect(saved).to_contain_text(service)
+    assert saved.evaluate("(el) => el.scrollWidth <= el.clientWidth"), "saved draft overflow"
     assert not faults, faults
     print("Chromium desktop audio → review → draft/clear and mobile keyboard fallback passed.")
     browser.close()
