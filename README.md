@@ -31,6 +31,7 @@ The hosted competition demo processes submitted audio and text on Vercel. Use sy
 - Audio and transcript are not written to the server filesystem. Docker runs without cloud transcription, permanent browser storage, or analytics. This is not a privacy certification.
 - Initial image build requires model and dependency downloads; runtime needs local CPU and browser permission. The user can edit or type if recognition fails. Microphones on non-local web origins generally require HTTPS.
 
+The browser keeps pasted text intact and asks you to shorten an overlong transcript before extraction.
 The local `/api/draft` endpoint accepts up to 2,000 Unicode code points in
 `text`. The request body is limited to 24,012 bytes to accommodate both UTF-8
 and JSON escapes, including surrogate pairs.

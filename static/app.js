@@ -230,6 +230,12 @@ by("extract").addEventListener("click", async () => {
     announce("Record, upload, or type a request first.", true);
     return;
   }
+  // HTML maxlength counts UTF-16 units and can drop a pasted correction.
+  // Match the server's code-point limit without copying unbounded input.
+  if (text.length > 4000 || Array.from(text).length > 2000) {
+    announce("Keep the transcript to 2,000 characters or fewer. Shorten it and try again.", true);
+    return;
+  }
   // Re-extracting the same transcript should replace the reviewed fields
   // only after a complete response. A failed retry leaves them editable.
   discardRecording();
