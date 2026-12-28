@@ -623,6 +623,21 @@ for (const [name, failure] of [
   });
 }
 
+test('an over-limit save protects the correction from an earlier extraction', async () => {
+  const h = harness(() => draftResponse);
+  h.transcript.input('Trim on Friday');
+  const correction = '🙂'.repeat(71);
+  h.byId('day').input(correction);
+  const pending = h.byId('extract').click();
+  await h.byId('save').click();
+  await pending;
+  assert.equal(h.byId('day').value, correction);
+  assert.match(h.byId('saved').textContent, /Shorten the day/);
+  assert.equal(h.focused(), 'day');
+  await h.byId('extract').click();
+  assert.equal(h.byId('day').value, 'Friday');
+});
+
 test('a delayed draft fills the fields without moving focus back from Save', async () => {
   const draft = {service: 'Trim', day: 'Friday', time: '5 pm'};
   const h = harness(() => ({ok: true, json: async () => ({draft})}));
