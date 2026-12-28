@@ -50,8 +50,12 @@ function harness(fetchDraft, fetchSample, fetchTranscript) {
     createBufferSource() { return {connect() {}, start() {}}; }
     async startRendering() { return {getChannelData: () => new Float32Array(1)}; }
   }
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), {getElementById: byId, visibilityState: 'visible'});
+  Object.defineProperty(document, 'activeElement', {get: () => focused && byId(focused)});
   const context = {
-    document: {getElementById: byId, get activeElement() { return focused && byId(focused); }}, navigator: {mediaDevices: {getUserMedia: async () => {
+    window,
+    document, navigator: {mediaDevices: {getUserMedia: async () => {
       if (nextFailures-- > 0) throw new Error('permission denied');
       return {getTracks: () => [{stop: () => ++stoppedTracks}]};
     }}}, MediaRecorder: Recorder, AudioContext, OfflineAudioContext, Blob,
@@ -65,7 +69,11 @@ function harness(fetchDraft, fetchSample, fetchTranscript) {
     }
   };
   vm.runInNewContext(source, context);
-  return {byId, focused: () => focused, clear: byId('clear'), record: byId('record'), status: byId('status'), transcript: byId('transcript'), recordings, timers, requests,
+  function visibility(state) {
+    document.visibilityState = state;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+  return {byId, visibility, leave: () => window.dispatchEvent(new Event('pagehide')), focused: () => focused, clear: byId('clear'), record: byId('record'), status: byId('status'), transcript: byId('transcript'), recordings, timers, requests,
     tracksStopped: () => stoppedTracks, failNextPermission: () => {nextFailures = 1;}};
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -207,6 +215,52 @@ test('pending microphone access keeps Record focusable without starting twice', 
   assert.equal(h.tracksStopped(), 1);
   assert.deepEqual(h.requests, ['/api/transcribe']);
 });
+
+for (const phase of ['pending', 'active']) {
+  test(`leaving the page preserves the draft and discards recording state (${phase})`, async () => {
+    const h = harness();
+    h.byId('service').input('Haircut');
+    h.byId('save').click();
+    const start = h.record.click();
+    if (phase === 'active') await start;
+    h.leave();
+    await start;
+    assert.equal(h.tracksStopped(), 1);
+    assert.equal(h.timers.size, 0);
+    assert.equal(h.record.ariaDisabled, 'false');
+    assert.match(h.status.textContent, /left the page/);
+    assert.equal(h.recordings.length, phase === 'pending' ? 0 : 1);
+    h.recordings[0]?.finish();
+    await settle();
+    assert.deepEqual(h.requests, []);
+    assert.match(h.byId('saved').textContent, /Haircut/);
+    await h.record.click();
+    assert.equal(h.recordings.at(-1).state, 'recording');
+    h.clear.click();
+  });
+}
+
+for (const phase of ['active', 'pending']) {
+  test(`hiding the tab discards the ${phase} recording before pagehide`, async () => {
+    const h = harness();
+    const start = h.record.click();
+    if (phase === 'active') await start;
+    h.visibility('visible');
+    assert.equal(h.tracksStopped(), 0);
+    h.visibility('hidden');
+    await start;
+    assert.equal(h.tracksStopped(), 1);
+    assert.equal(h.timers.size, 0);
+    h.leave();
+    h.visibility('visible');
+    h.recordings[0]?.finish();
+    await settle();
+    assert.equal(h.tracksStopped(), 1);
+    assert.deepEqual(h.requests, []);
+    assert.equal(h.record.ariaDisabled, 'false');
+    assert.match(h.status.textContent, /hidden/);
+  });
+}
 
 test('clear releases the active track and discards audio even after a late stop', async () => {
   const h = harness();
