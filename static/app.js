@@ -281,6 +281,13 @@ fields.forEach((name) => by(name).addEventListener("input", () => {
 }));
 by("save").addEventListener("click", () => {
   const values = Object.fromEntries(fields.map((name) => [name, by(name).value.trim()]));
+  // Native maxlength can silently cut off the last part of a pasted correction.
+  const overLimit = fields.find((name) => values[name].length > 140 || Array.from(values[name]).length > 70);
+  if (overLimit) {
+    by("saved").textContent = `Draft not saved. Shorten the ${overLimit} field to 70 characters or fewer.`;
+    by(overLimit).focus();
+    return;
+  }
   if (!Object.values(values).some(Boolean)) {
     by("saved").textContent = "Add at least one known detail before saving.";
     return;

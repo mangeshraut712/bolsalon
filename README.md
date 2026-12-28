@@ -23,6 +23,8 @@ If an audio file cannot be read, transcription fails, or no speech is recognized
 
 The hosted competition demo processes submitted audio and text on Vercel. Use synthetic examples there. Its first voice request downloads the same hash-pinned Hindi model into temporary storage.
 
+Each reviewed field allows 70 Unicode code points. If a pasted correction exceeds that limit, Save keeps the full text for editing and focuses the first field that needs shortening.
+
 ## Scope
 
 - In a correction such as “Haircut Friday 5 pm, not a facial”, the draft keeps the haircut. “No facial” and “not the facial” also reject that service. “Monday morning, not on Friday evening” keeps Monday morning.

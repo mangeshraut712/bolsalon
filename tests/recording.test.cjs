@@ -155,6 +155,21 @@ for (const [name, response] of [
   });
 }
 
+test('manual saves reject oversized fields without losing the final correction', async () => {
+  for (const name of ['service', 'day', 'time']) {
+    const h = harness();
+    const field = h.byId(name);
+    const limit = '🙂'.repeat(63) + ' Sunday';
+    field.input(limit + '!');
+    await h.byId('save').click();
+    assert.match(h.byId('saved').textContent, /70/);
+    assert.equal(field.value, limit + '!');
+    field.input(limit);
+    await h.byId('save').click();
+    assert.ok(h.byId('saved').textContent.includes(limit));
+  }
+});
+
 test('saving existing fields while audio is pending keeps the saved review', async () => {
   const h = harness(null, () => ({ok: true, blob: async () => new Blob(['sample'])}));
   h.byId('day').input('Friday');
