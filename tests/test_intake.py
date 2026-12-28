@@ -24,6 +24,30 @@ class IntakeTest(unittest.TestCase):
                 self.fields(f"Haircut Monday morning ({rejection}) or haircut Saturday morning",
                             "हेयरकट", "", "सुबह")
 
+    def test_retract_matching_service_and_partial_slot(self):
+        self.fields("Haircut Friday, not haircut Friday")
+        self.fields("Haircut 5 pm, not haircut 5 pm")
+        self.fields("Friday haircut, not haircut Friday")
+        self.fields("Haircut Friday, not haircut Saturday", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday, not haircut Friday evening", "हेयरकट", "शुक्रवार")
+        self.fields("Friday haircut evening, not Friday haircut",
+                    "हेयरकट", "शुक्रवार", "शाम")
+
+    def test_withdraw_either_complete_alternative(self):
+        first = "Haircut Monday morning"
+        second = "Facial Friday evening"
+        options = f"{first} or {second}"
+        self.fields(options + ", not haircut Monday morning", "फेशियल", "शुक्रवार", "शाम")
+        self.fields(options + ", not facial Friday evening", "हेयरकट", "सोमवार", "सुबह")
+        self.fields(options + ", not threading Saturday afternoon")
+        self.fields(options + ", not haircut Monday morning, not facial Friday evening")
+
+    def test_withdrawing_middle_choice_keeps_the_other_two_as_alternatives(self):
+        start = "Haircut Monday morning or facial Friday evening or "
+        self.fields(start + "threading Saturday afternoon, not facial Friday evening")
+        self.fields(start + "haircut Saturday morning, not facial Friday evening",
+                    "हेयरकट", "", "सुबह")
+
     def test_partial_slot_does_not_import_the_rejected_service(self):
         for option in ("Friday a facial", "a facial on Friday", "Friday haircut", "haircut Friday"):
             with self.subTest(option=option):

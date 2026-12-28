@@ -416,15 +416,15 @@ def _slot_key(key, value):
 
 
 def _rejected_requests(text, services, slots):
-    """Keep a complete correction together when both options name all three fields."""
-    if len(services) < 2 or len(slots) < 4:
+    """Keep a complete correction together without mixing two appointments."""
+    if len(services) < 2 or len(slots) < 2:
         return set(), []
     fields = sorted(services + slots, key=lambda field: field.start)
     rejected = set()
     spans = []
 
-    def complete(group):
-        return (len({item.key for item in group}) == 3
+    def connected(group):
+        return (len({item.key for item in group}) == len(group)
                 and rejected.isdisjoint(group)
                 and all(re.fullmatch(r"(?:\s*,\s*|\s+)(?:(?:on|at|for|a|the|ko|को)\s+)*",
                                      text[left.end:right.start])
@@ -433,34 +433,57 @@ def _rejected_requests(text, services, slots):
     def identity(group):
         return {item.key: _slot_key(item.key, item.value) for item in group}
 
+    def option(index, direction):
+        # Prefer the full request so a matching pair cannot retract a longer slot.
+        for size in (3, 2):
+            start = index if direction > 0 else index - size
+            group = fields[start:start + size]
+            if (start >= 0 and len(group) == size and connected(group)
+                    and any(item.key == "service" for item in group)):
+                return group
+        return None
+
     chain_end = None
-    for i in range(3, len(fields) - 2):
+    for i in range(2, len(fields) - 1):
         gap = text[fields[i - 1].end:fields[i].start]
         marker = re.fullmatch(r"\s*,?\s*(not|instead\s+of)\s+(?:(?:a|the|on|at)\s+)?", gap)
-        # "No facial Friday evening" rejects the whole option. A comma
-        # after "no" instead introduces the corrected appointment.
         reject_service = fields[i].key == "service" and re.fullmatch(r"\s*,?\s*no\s+", gap)
-        # A trailing नहीं can reject a second complete appointment. Require
-        # the pause so a lone service followed by a denied slot survives.
-        postfix = gap.strip() == "," and _POSTFIX_NEGATIVE.match(text[fields[i + 2].end:])
+        if not (marker or reject_service or gap.strip() == ","):
+            continue
+        replacement = option(i, 1)
+        if not replacement:
+            continue
+        end = replacement[-1].end
+        postfix = gap.strip() == "," and _POSTFIX_NEGATIVE.match(text[end:])
         if not (marker or reject_service or postfix):
             continue
-        # Consecutive rejections all refer to the first requested appointment.
         if i != chain_end:
-            preferred = fields[i - 3:i]
-            if not complete(preferred):
+            preferred = option(i, -1)
+            if not preferred:
                 continue
-        replacement = fields[i:i + 3]
-        if complete(replacement):
-            chain_end = i + 3
-            # Explicitly rejecting the very same appointment retracts it.
-            if (not marker or marker[1] == "not") and identity(preferred) == identity(replacement):
-                rejected.update(preferred)
-            rejected.update(replacement)
-            end = replacement[-1].end
-            if postfix:
-                end += postfix.end()
-            spans.append((fields[i - 1].end, end))
+            options = [preferred]
+            # A speaker can explicitly withdraw either choice in "A or B, not A".
+            cursor = i - len(preferred)
+            while cursor >= 2:
+                words = _slot_words(text, fields[cursor - 1], fields[cursor])
+                if len(words) != 1 or words[0] not in _ALTERNATIVES:
+                    break
+                earlier = option(cursor, -1)
+                if not earlier:
+                    break
+                options.append(earlier)
+                cursor -= len(earlier)
+        chain_end = i + len(replacement)
+        if not marker or marker[1] == "not":
+            for index, choice in enumerate(options):
+                if identity(choice) == identity(replacement):
+                    rejected.update(choice)
+                    # Options run right to left. Mask the withdrawn words
+                    # and one connector so A or B or C still reads A or C.
+                    if index:
+                        spans.append((choice[0].start, options[index - 1][0].start))
+        rejected.update(replacement)
+        spans.append((fields[i - 1].end, end + (postfix.end() if postfix else 0)))
     return rejected, spans
 
 
