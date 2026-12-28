@@ -69,6 +69,9 @@ function discardRecording(notice = discardNotice) {
 // Navigation can suspend this page with a recording or permission request
 // still pending. Discard it before a later stop event can submit partial audio.
 window.addEventListener("pagehide", () => discardRecording("Recording discarded when you left the page."));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") discardRecording("Recording discarded when the page was hidden.");
+});
 
 function invalidateReview() {
   discardRecording();
