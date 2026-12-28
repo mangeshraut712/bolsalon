@@ -466,6 +466,9 @@ def _rejected_requests(text, services, slots):
             cursor = i - len(preferred)
             while cursor >= 2:
                 words = _slot_words(text, fields[cursor - 1], fields[cursor])
+                # In "or a facial", the article belongs to the next service.
+                if fields[cursor].key == "service" and words[-1:] in (["a"], ["the"]):
+                    words = words[:-1]
                 if len(words) != 1 or words[0] not in _ALTERNATIVES:
                     break
                 earlier = option(cursor, -1)

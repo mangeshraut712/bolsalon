@@ -42,6 +42,14 @@ class IntakeTest(unittest.TestCase):
         self.fields(options + ", not threading Saturday afternoon")
         self.fields(options + ", not haircut Monday morning, not facial Friday evening")
 
+    def test_withdrawing_an_option_before_a_service_with_an_article(self):
+        for article in ("a", "the"):
+            with self.subTest(article=article):
+                options = f"A haircut on Monday morning or {article} facial on Friday evening"
+                self.fields(options + ", not a haircut on Monday morning", "फेशियल", "शुक्रवार", "शाम")
+                self.fields(options + ", not the facial on Friday evening", "हेयरकट", "सोमवार", "सुबह")
+                self.fields(options + ", not threading Saturday afternoon")
+
     def test_withdrawing_middle_choice_keeps_the_other_two_as_alternatives(self):
         start = "Haircut Monday morning or facial Friday evening or "
         self.fields(start + "threading Saturday afternoon, not facial Friday evening")
