@@ -56,12 +56,14 @@ async function convert(blob) {
   return pcmWav((await output.startRendering()).getChannelData(0));
 }
 
+const discardNotice = "Recording discarded. The new input takes priority.";
+
 function discardRecording() {
   if (!recording) return;
   const current = recording.recorder;
   releaseRecording(recording);
   if (current?.state === "recording") current.stop();
-  announce("Recording discarded. The new input takes priority.");
+  announce(discardNotice);
 }
 
 function invalidateReview() {
@@ -116,13 +118,25 @@ function releaseRecording(session) {
   recording = null;
   clearTimeout(session.timer);
   session.stream?.getTracks().forEach((track) => track.stop());
-  record.disabled = false;
+  record.ariaDisabled = "false";
   record.classList.remove("active");
   record.textContent = "● Record Hindi";
   return true;
 }
 
-record.addEventListener("click", async () => {
+// Keep keyboard focus on the same button as it becomes Stop. A press
+// started while permission is pending must not stop the new recording.
+record.addEventListener("keydown", (event) => {
+  if ((event.key === " " || event.key === "Enter") && (event.repeat || record.ariaDisabled === "true")) {
+    event.preventDefault();
+  }
+});
+let pressedWhilePending = false;
+record.addEventListener("pointerdown", () => {
+  pressedWhilePending = record.ariaDisabled === "true";
+});
+record.addEventListener("click", async (event) => {
+  if (record.ariaDisabled === "true" || (event?.detail > 0 && pressedWhilePending)) return;
   if (recording) {
     finishRecording(recording);
     return;
@@ -135,7 +149,8 @@ record.addEventListener("click", async () => {
   const session = {edits: reviewEdits};
   recording = session;
   try {
-    record.disabled = true;
+    record.ariaDisabled = "true";
+    announce("Requesting microphone access…");
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
     if (recording !== session) {
       stream.getTracks().forEach((track) => track.stop());
@@ -158,7 +173,7 @@ record.addEventListener("click", async () => {
       announce("Could not record. Use an audio file or type.", true);
     }, {once: true});
     current.start();
-    record.disabled = false;
+    record.ariaDisabled = "false";
     record.textContent = "■ Stop recording";
     record.classList.add("active");
     announce("Recording now. Stop when you’re done.");
@@ -175,7 +190,15 @@ by("audio-file").addEventListener("change", (event) => {
   if (file) void transcribe(file, {source: event.target});
 });
 
+// A newer action can itself be superseded by a field edit. Retire the
+// previous status immediately, even when neither response will announce.
+function clearPreviousStatus() {
+  const status = by("status").textContent;
+  if (status && status !== discardNotice) announce("");
+}
+
 by("sample-audio").addEventListener("click", async () => {
+  clearPreviousStatus();
   discardRecording();
   const version = ++inputVersion;
   const edits = reviewEdits;
@@ -189,7 +212,11 @@ by("sample-audio").addEventListener("click", async () => {
   }
 });
 
-transcript.addEventListener("input", invalidateReview);
+transcript.addEventListener("input", () => {
+  // The discard notice still applies while the user continues typing.
+  clearPreviousStatus();
+  invalidateReview();
+});
 by("sample-text").addEventListener("click", () => {
   invalidateReview();
   transcript.value = sampleText;
@@ -208,6 +235,7 @@ by("extract").addEventListener("click", async () => {
   discardRecording();
   const version = ++inputVersion;
   const edits = reviewEdits;
+  clearPreviousStatus();
   const isCurrent = () => version === inputVersion && edits === reviewEdits;
   try {
     const result = await request("/api/draft", "application/json", JSON.stringify({text}));

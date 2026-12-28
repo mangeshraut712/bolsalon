@@ -23,7 +23,7 @@ function harness(fetchDraft, fetchSample, fetchTranscript) {
         classList: {add: (value) => classes.add(value), remove: (value) => classes.delete(value),
           toggle: (value, on) => on ? classes.add(value) : classes.delete(value), contains: (value) => classes.has(value)},
         addEventListener: (event, task) => listeners.set(event, task),
-        click: () => listeners.get('click')(), focus() { focused = id; },
+        click: (event) => listeners.get('click')(event), pointerDown: () => listeners.get('pointerdown')(), focus() { focused = id; },
         input(value) { this.value = value; listeners.get('input')(); },
       });
     }
@@ -172,8 +172,40 @@ test('ordinary stop still resets control and transcribes once', async () => {
 test('permission denial leaves control available for retry', async () => {
   const h = harness(); h.failNextPermission(); await h.record.click();
   assert.equal(h.record.disabled, false);
+  assert.equal(h.record.ariaDisabled, 'false');
   assert.match(h.status.textContent, /Could not use the microphone/);
   await h.record.click(); assert.equal(h.recordings.length, 1);
+});
+
+test('a press begun during permission cannot stop recording but the next click can', async () => {
+  const h = harness();
+  const pending = h.record.click();
+  h.record.pointerDown();
+  await pending;
+  await h.record.click({detail: 1});
+  assert.equal(h.recordings[0].state, 'recording');
+  assert.equal(h.tracksStopped(), 0);
+  h.record.pointerDown();
+  await h.record.click({detail: 1});
+  await settle();
+  assert.equal(h.tracksStopped(), 1);
+  assert.deepEqual(h.requests, ['/api/transcribe']);
+});
+
+test('pending microphone access keeps Record focusable without starting twice', async () => {
+  const h = harness();
+  const pending = h.record.click();
+  assert.equal(h.record.disabled, false);
+  assert.equal(h.record.ariaDisabled, 'true');
+  await h.record.click();
+  await pending;
+  assert.equal(h.recordings.length, 1);
+  assert.equal(h.recordings[0].state, 'recording');
+  assert.equal(h.record.ariaDisabled, 'false');
+  await h.record.click();
+  await settle();
+  assert.equal(h.tracksStopped(), 1);
+  assert.deepEqual(h.requests, ['/api/transcribe']);
 });
 
 test('clear releases the active track and discards audio even after a late stop', async () => {
@@ -382,10 +414,84 @@ for (const when of ['permission', 'recording']) {
   });
 }
 
+test('typing while recorded audio is processing retires the pending status', async () => {
+  const h = harness();
+  await h.record.click();
+  await h.record.click();
+  assert.match(h.status.textContent, /Turning your audio/);
+  h.transcript.input('Manual correction');
+  await settle();
+  assert.equal(h.transcript.value, 'Manual correction');
+  assert.equal(h.status.textContent, '');
+});
+
+test('a superseded audio conversion cannot leave progress stuck after a newer manual edit', async () => {
+  for (const action of ['extract', 'sample-audio']) {
+    const h = harness(() => ({ok: false, json: async () => ({error: 'old draft'})}), () => ({ok: false}));
+    h.transcript.input('Haircut');
+    await h.record.click();
+    await h.record.click();
+    assert.match(h.status.textContent, /Turning your audio/);
+    const pending = h.byId(action).click();
+    h.byId('day').input('Friday');
+    h.byId('save').click();
+    await pending;
+    await settle();
+    assert.equal(h.status.textContent, '', action);
+    assert.match(h.byId('saved').textContent, /Friday/);
+    assert.equal(h.transcript.value, 'Haircut');
+    assert.ok(!h.requests.includes('/api/transcribe'));
+  }
+});
+
+test('editing an extracted transcript clears its obsolete result and saved summary', async () => {
+  const h = harness(() => draftResponse);
+  h.transcript.input('Trim Friday');
+  await h.byId('extract').click();
+  h.byId('save').click();
+  assert.match(h.status.textContent, /Draft extracted/);
+  assert.match(h.byId('saved').textContent, /Friday/);
+  h.transcript.input('Trim Saturday');
+  assert.equal(h.status.textContent, '');
+  assert.equal(h.byId('saved').textContent, '');
+  assert.equal(h.byId('day').value, '');
+});
+
+test('typing clears the previous error and allows a fresh extraction', async () => {
+  const h = harness(() => draftResponse);
+  await h.byId('extract').click();
+  assert.ok(h.status.classList.contains('error'));
+  h.transcript.input('Trim Friday');
+  assert.equal(h.status.classList.contains('error'), false);
+  assert.equal(h.status.textContent, '');
+  await h.byId('extract').click();
+  assert.match(h.status.textContent, /Draft extracted/);
+});
+
+test('another microphone request separates consecutive discard notices', async () => {
+  const h = harness();
+  for (const text of ['Friday', 'Friday evening']) {
+    const pending = h.record.click();
+    assert.match(h.status.textContent, /Requesting microphone access/);
+    h.transcript.input(text);
+    assert.match(h.status.textContent, /Recording discarded/);
+    await pending;
+    assert.match(h.status.textContent, /Recording discarded/);
+  }
+  assert.equal(h.tracksStopped(), 2);
+  assert.equal(h.recordings.length, 0);
+  assert.deepEqual(h.requests, []);
+});
+
 test('typing a transcript discards active audio and allows a fresh recording', async () => {
   const h = harness();
   await h.record.click();
-  h.transcript.input('Manual transcript');
+  let typed = '';
+  for (const character of 'Manual transcript') {
+    typed += character;
+    h.transcript.input(typed);
+    assert.match(h.status.textContent, /Recording discarded/);
+  }
   h.recordings[0].finish();
   await settle();
   assert.equal(h.transcript.value, 'Manual transcript');
