@@ -66,6 +66,19 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday 5 or 6 people at 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
         self.fields("Haircut Friday 5 or 6 people", "हेयरकट", "शुक्रवार")
 
+    def test_zero_padded_clocks_keep_their_own_reading(self):
+        for choice in ("06:00 or 6 pm", "6 pm or 06:00", "०६:३० या ६:३० pm", "6:30 p.m. ya 06:30"):
+            with self.subTest(choice=choice):
+                self.fields("Haircut Friday " + choice, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 06:00 or 06:00", "हेयरकट", "शुक्रवार", "6:00 बजे")
+        self.fields("Haircut Friday 6:30 or 6:30 pm", "हेयरकट", "शुक्रवार", "शाम 6:30 बजे")
+
+    def test_only_the_original_clock_owns_a_trailing_stop(self):
+        for choice in ("25 or 5 pm.", "0 or 5 am.", "5 pm. or 25", "6 or 5 p.m."):
+            with self.subTest(choice=choice):
+                self.fields("Haircut Friday " + choice, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 5 or 5 pm.", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
     def test_shared_suffix_excludes_party_sizes_and_uncued_decimals(self):
         for count in ("6 people", "6 customers", "६ लोगों के लिए"):
             with self.subTest(count=count):

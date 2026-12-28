@@ -160,10 +160,12 @@ def _shared_clock_suffixes(text, clocks):
                 continue
             suffix = source["suffix"] or shared.get(source.start())
             # A 24-hour clock is already explicit, even beside an AM/PM choice.
-            if target["minute"] and not 1 <= int(target["hour"]) <= 12:
+            if target["minute"] and (target["hour"].startswith(("0", "०"))
+                                     or not 1 <= int(target["hour"]) <= 12):
                 continue
             if suffix:
-                shared.setdefault(target.start(), suffix)
+                # Inherit the cue, never the punctuation from another token.
+                shared.setdefault(target.start(), suffix.replace(".", ""))
     return shared
 
 
@@ -176,13 +178,13 @@ def _add_explicit_times(text, candidates, slot_text):
         # An attached identifier can prevent matching the first number.
         # Do not restart at a trailing fragment such as "ref123..5 pm".
         part = match.groupdict()
-        if match.start() in shared:
-            part["suffix"] = shared[match.start()]
         # Leave a sentence stop after an unclear reading outside the
         # token. Keep the punctuation of an abbreviation like "p.m.".
         unclear_end = match.end()
-        if match["suffix"] in {"am.", "pm."} and not _POSTFIX_NEGATIVE.match(text[unclear_end:]):
+        if part["suffix"] in {"am.", "pm."} and not _POSTFIX_NEGATIVE.match(text[unclear_end:]):
             unclear_end -= 1
+        if match.start() in shared:
+            part["suffix"] = shared[match.start()]
         start = match.start("hour")
         if start and text[start - 1] == "." and text[:start].rstrip(".:")[-1:].isdecimal():
             # Keep the entire token at the choice boundary. A bare
