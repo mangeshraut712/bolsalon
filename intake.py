@@ -74,6 +74,7 @@ _DAY_TIME_GAP = re.compile(r"\s*(?:(?:को|ko|at)\s+)?")
 _TIME_DAY_GAP = re.compile(r"\s*(?:(?:on|को|ko)\s+)?")
 _SLOT_PARTICLES = {"on", "at", "को", "ko"}
 _ALTERNATIVES = {"or", "या", "ya"}
+_PARTY_UNIT = _word(r"people|persons?|customers?|लोगों|लोग")
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -143,17 +144,44 @@ def _clock_value(part, period_text):
     return f"{period} {shown} बजे".strip()
 
 
+def _shared_clock_suffixes(text, clocks):
+    """Share a clock cue across adjacent numeric alternatives in either order."""
+    shared = {}
+    pairs = list(zip(clocks, clocks[1:]))
+    for forward in (False, True):
+        for left, right in (pairs if forward else reversed(pairs)):
+            if text[left.end():right.start()].strip() not in _ALTERNATIVES:
+                continue
+            source, target = (left, right) if forward else (right, left)
+            if target["suffix"] or any(m["period"] or m["malformed"] for m in (source, target)):
+                continue
+            # A count such as "6 people" cannot inherit a clock cue.
+            if _PARTY_UNIT.match(text[target.end():].lstrip()):
+                continue
+            suffix = source["suffix"] or shared.get(source.start())
+            # A 24-hour clock is already explicit, even beside an AM/PM choice.
+            if target["minute"] and not 1 <= int(target["hour"]) <= 12:
+                continue
+            if suffix:
+                shared.setdefault(target.start(), suffix)
+    return shared
+
+
 def _add_explicit_times(text, candidates, slot_text):
     """Recognize a clock time only with an explicit time cue."""
     unknown = set()
-    for match in _EXPLICIT_HOUR.finditer(text):
+    clocks = list(_EXPLICIT_HOUR.finditer(text))
+    shared = _shared_clock_suffixes(text, clocks)
+    for match in clocks:
         # An attached identifier can prevent matching the first number.
         # Do not restart at a trailing fragment such as "ref123..5 pm".
         part = match.groupdict()
+        if match.start() in shared:
+            part["suffix"] = shared[match.start()]
         # Leave a sentence stop after an unclear reading outside the
         # token. Keep the punctuation of an abbreviation like "p.m.".
         unclear_end = match.end()
-        if part["suffix"] in {"am.", "pm."} and not _POSTFIX_NEGATIVE.match(text[unclear_end:]):
+        if match["suffix"] in {"am.", "pm."} and not _POSTFIX_NEGATIVE.match(text[unclear_end:]):
             unclear_end -= 1
         start = match.start("hour")
         if start and text[start - 1] == "." and text[:start].rstrip(".:")[-1:].isdecimal():

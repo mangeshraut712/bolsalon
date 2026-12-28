@@ -56,6 +56,22 @@ class IntakeTest(unittest.TestCase):
         self.fields("Haircut Friday at 5 pm or 6 pm", "हेयरकट", "शुक्रवार")
         self.fields("फेशियल सोमवार को सुबह या शाम", "फेशियल", "सोमवार")
 
+    def test_clock_alternatives_can_share_one_suffix(self):
+        for choice in ("5 or 6 pm", "५ या ६ बजे", "5 ya 6 baje", "5.30 or 6.30 pm",
+                       "4 or 5 or 5 pm", "5 pm or 6", "५ बजे या ६", "5 pm or 5 or 6"):
+            with self.subTest(choice=choice):
+                self.fields("Haircut Friday " + choice, "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday 5 or 5 pm", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 or 6 pm, actually 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
+        self.fields("Haircut Friday 5 or 6 people at 7 pm", "हेयरकट", "शुक्रवार", "शाम 7 बजे")
+        self.fields("Haircut Friday 5 or 6 people", "हेयरकट", "शुक्रवार")
+
+    def test_shared_suffix_excludes_party_sizes_and_uncued_decimals(self):
+        for count in ("6 people", "6 customers", "६ लोगों के लिए"):
+            with self.subTest(count=count):
+                self.fields("Haircut Friday 5 pm or " + count, "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 1.2 or 6 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे")
+
     def test_alternative_slots_only_keep_matching_fields(self):
         self.fields("Haircut Friday morning or Saturday evening", "हेयरकट")
         self.fields("हेयरकट सोमवार सुबह या मंगलवार सुबह", "हेयरकट", "", "सुबह")
