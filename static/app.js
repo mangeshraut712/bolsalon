@@ -58,13 +58,17 @@ async function convert(blob) {
 
 const discardNotice = "Recording discarded. The new input takes priority.";
 
-function discardRecording() {
+function discardRecording(notice = discardNotice) {
   if (!recording) return;
   const current = recording.recorder;
   releaseRecording(recording);
   if (current?.state === "recording") current.stop();
-  announce(discardNotice);
+  announce(notice);
 }
+
+// Navigation can suspend this page with a recording or permission request
+// still pending. Discard it before a later stop event can submit partial audio.
+window.addEventListener("pagehide", () => discardRecording("Recording discarded when you left the page."));
 
 function invalidateReview() {
   discardRecording();
