@@ -45,6 +45,8 @@ and JSON escapes, including surrogate pairs.
     node --check static/app.js
     node --test tests/recording.test.cjs
 
+At a 320 CSS pixel viewport with text enlarged to 200%, Tab to **Review draft**. The link should stay fully visible without horizontal scrolling. Press Enter and check that focus moves to the draft heading.
+
 The CI workflow starts a clean checkout with plain `docker compose up`, checks the landing and health endpoints, and posts the bundled WAV through the real recognition engine. The Vosk model is downloaded under its upstream Apache-2.0 license and is not checked into the repository.
 
 ## Competition demo notes
