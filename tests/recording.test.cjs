@@ -678,3 +678,31 @@ test('transcripts count Unicode code points and never submit a shortened correct
   await h.byId('extract').click();
   assert.deepEqual(h.requests, ['/api/draft']);
 });
+
+for (const [body, ok] of [['<html>Service unavailable</html>', false], ['', true], ['null', false], ['{"error":{}}', false]]) {
+  test(`an unreadable server reply (${body || 'empty'}) offers a retry without losing the draft`, async () => {
+    const response = {ok, json: async () => JSON.parse(body)};
+    const answers = [response, draftResponse];
+    const h = harness(() => answers.shift(), null, () => response);
+    h.transcript.input('Trim this weekend');
+    h.byId('day').input('Saturday');
+    h.byId('save').click();
+    const saved = h.byId('saved').textContent;
+    await h.byId('extract').click();
+    assert.match(h.status.textContent, /try again/i);
+    await h.record.click();
+    h.recordings[0].finish();
+    await settle();
+    assert.match(h.status.textContent, /try again/i);
+    assert.equal(h.byId('saved').textContent, saved);
+    await h.byId('extract').click();
+    assert.equal(h.byId('day').value, 'Friday');
+  });
+}
+
+test('a structured server error still explains how to correct the request', async () => {
+  const h = harness(() => ({ok: false, json: async () => ({error: 'Send only the transcript text.'})}));
+  h.transcript.input('Trim');
+  await h.byId('extract').click();
+  assert.equal(h.status.textContent, 'Send only the transcript text.');
+});

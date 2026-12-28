@@ -19,8 +19,17 @@ async function request(path, type, payload) {
   const response = await fetch(path, {
     method: "POST", headers: {"Content-Type": type}, body: payload,
   });
-  const value = await response.json();
-  if (!response.ok) throw new Error(value.error || "Request failed.");
+  // A hosting timeout can return HTML or an empty body instead of API JSON.
+  const retry = "Could not read the server response. Please try again.";
+  let value;
+  try {
+    value = await response.json();
+  } catch {
+    throw new Error(retry);
+  }
+  if (!response.ok) {
+    throw new Error(typeof value?.error === "string" && value.error.trim() ? value.error : retry);
+  }
   return value;
 }
 
