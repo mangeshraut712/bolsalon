@@ -10,6 +10,20 @@ class IntakeTest(unittest.TestCase):
                          {"service": service, "day": day, "time": time})
         return draft
 
+    def test_service_retraction_after_a_complete_slot(self):
+        for words in ("not a haircut", "not haircut", "not the haircut"):
+            with self.subTest(words=words):
+                self.fields("Haircut Friday 5 pm, " + words, "", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm, not a haircut on Monday", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_rejected_option_does_not_hide_an_alternative(self):
+        for rejection in ("not facial Friday evening", "instead of a facial Friday evening",
+                          "no facial Friday evening", ", facial Friday evening nahi"):
+            with self.subTest(rejection=rejection):
+                self.fields(f"Haircut Monday morning ({rejection}) or threading Saturday afternoon")
+                self.fields(f"Haircut Monday morning ({rejection}) or haircut Saturday morning",
+                            "हेयरकट", "", "सुबह")
+
     def test_partial_slot_does_not_import_the_rejected_service(self):
         for option in ("Friday a facial", "a facial on Friday", "Friday haircut", "haircut Friday"):
             with self.subTest(option=option):

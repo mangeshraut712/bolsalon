@@ -418,9 +418,10 @@ def _slot_key(key, value):
 def _rejected_requests(text, services, slots):
     """Keep a complete correction together when both options name all three fields."""
     if len(services) < 2 or len(slots) < 4:
-        return set()
+        return set(), []
     fields = sorted(services + slots, key=lambda field: field.start)
     rejected = set()
+    spans = []
 
     def complete(group):
         return (len({item.key for item in group}) == 3
@@ -456,7 +457,11 @@ def _rejected_requests(text, services, slots):
             if (not marker or marker[1] == "not") and identity(preferred) == identity(replacement):
                 rejected.update(preferred)
             rejected.update(replacement)
-    return rejected
+            end = replacement[-1].end
+            if postfix:
+                end += postfix.end()
+            spans.append((fields[i - 1].end, end))
+    return rejected, spans
 
 
 def _service_choice(text, services, slots):
@@ -474,11 +479,19 @@ def _service_choice(text, services, slots):
             gap = gap_text[previous.end:service.start]
             # "Haircut, not haircut" retracts the service itself. Only treat
             # "not" as rejecting another appointment when a slot is present.
-            has_slot = gap != text[previous.end:service.start]
-            if (has_slot or "instead" in gap) and re.fullmatch(
-                r"[,\s]*(?:instead\s+of|not)\s+(?:(?:on|at)\s+)*(?:(?:a|the)\s+)?", gap
-            ):
+            marker = re.fullmatch(
+                r"[,\s]*(instead\s+of|not)\s+(?:(?:on|at)\s+)*(?:(?:a|the)\s+)?", gap
+            )
+            if marker and marker[1] != "not":
                 continue
+            if marker and gap != text[previous.end:service.start]:
+                # Only slots on the rejected side can qualify the service.
+                after_not = previous.end + marker.end(1)
+                if any(after_not <= slot.start < service.start or
+                       (slot.start >= service.end and re.fullmatch(
+                           r"[ ,]*(?:(?:at|on)\s+)?", text[service.end:slot.start]))
+                       for slot in slots):
+                    continue
         if (_PREFIX_NEGATIVE["service"].search(text[:service.start])
                 or _POSTFIX_NEGATIVE.match(text[service.end:])):
             choices.discard(service.value)
@@ -527,8 +540,13 @@ def parse_transcript(text: str) -> dict:
     _add_explicit_times(text, candidates, slot_text)
 
     chosen = _group_clock_periods(slot_text, _nonoverlap(candidates))
-    rejected = _rejected_requests(text, services, chosen)
+    rejected, spans = _rejected_requests(text, services, chosen)
     if rejected:
+        # Preserve offsets while exposing connectors between retained options.
+        for start, end in spans:
+            blank = " " * (end - start)
+            text = text[:start] + blank + text[end:]
+            slot_text = slot_text[:start] + blank + slot_text[end:]
         services = [item for item in services if item not in rejected]
         chosen = [item for item in chosen if item not in rejected]
     draft["service"] = _service_choice(text, services, chosen)
