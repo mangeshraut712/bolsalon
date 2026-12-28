@@ -62,7 +62,12 @@ _BOOKING = _word(
     r"|बुक\s+कर(?:ना|वाना|ना\s+है|\s+दो|\s+दीजिए)?|अपॉइंटमेंट\s+चाहिए"
     r"|स्लॉट\s+चाहिए|समय\s+चाहिए"
 )
-_PREFIX_NEGATIVE = re.compile(r"(?:^|[\s,;।])(?:not|मत)\s*$")
+# Keep correction words local to the field they introduce.
+_PREFIX_NEGATIVE = {
+    "service": re.compile(r"(?:^|[\s,;।])(?:not(?:\s+(?:a|the))?|no|मत)\s+$"),
+    "day": re.compile(r"(?:^|[\s,;।])(?:not(?:\s+on)?|मत)\s+$"),
+    "time": re.compile(r"(?:^|[\s,;।])(?:not(?:\s+(?:at|in\s+the))?|मत)\s+$"),
+}
 # Same word set as _word(): the danda (U+0964) ends a sentence, it is not part of the word
 _POSTFIX_NEGATIVE = re.compile(r"^\s*(?:(?:को|ko)\s+)?(?:नहीं|नही|nahi|nahin)(?![\w\u0900-\u0963\u0966-\u097f])")
 _DAY_TIME_GAP = re.compile(r"\s*(?:(?:को|ko|at)\s+)?")
@@ -290,7 +295,7 @@ def _attached_to_day(text, matches, index):
     # A comma can join a slot, but "not 6 pm, Friday" starts a correction.
     if _slot_words(text, prior, day):
         return True
-    return "," in text[prior.end:day.start] and bool(_PREFIX_NEGATIVE.search(text[:prior.start]))
+    return "," in text[prior.end:day.start] and bool(_PREFIX_NEGATIVE[prior.key].search(text[:prior.start]))
 
 
 def _group_clock_periods(text, matches):
@@ -317,7 +322,7 @@ def _group_clock_periods(text, matches):
         if _slot_words(text, clock, day) or _slot_words(text, day, period):
             continue
         # A rejected clock before a comma must leave the correction intact.
-        if (_PREFIX_NEGATIVE.search(text[:clock.start])
+        if (_PREFIX_NEGATIVE[clock.key].search(text[:clock.start])
                 and not _TIME_DAY_GAP.fullmatch(text[clock.end:day.start])):
             continue
         # A clock already attached to the preceding day cannot qualify
@@ -344,7 +349,7 @@ def _denied_slot(text, slot_text, matches, index):
     first, second = matches[index:index + 2]
     if {first.key, second.key} != {"day", "time"}:
         return None
-    if not (_PREFIX_NEGATIVE.search(text[:first.start])
+    if not (_PREFIX_NEGATIVE[first.key].search(text[:first.start])
             or _POSTFIX_NEGATIVE.match(text[second.end:])):
         return None
     if first.key == "day":
@@ -402,7 +407,8 @@ def parse_transcript(text: str) -> dict:
     chars = list(text)
     for service in _nonoverlap(services):
         chars[service.start:service.end] = " " * (service.end - service.start)
-        if _PREFIX_NEGATIVE.search(text[:service.start]) or _POSTFIX_NEGATIVE.match(text[service.end:]):
+        if (_PREFIX_NEGATIVE["service"].search(text[:service.start])
+                or _POSTFIX_NEGATIVE.match(text[service.end:])):
             if draft["service"] == service.value:
                 draft["service"] = ""
         else:
@@ -432,7 +438,7 @@ def parse_transcript(text: str) -> dict:
                 draft["day"] = draft["time"] = ""
             skip_next = True
             continue
-        prefix = bool(_PREFIX_NEGATIVE.search(text[:candidate.start]))
+        prefix = bool(_PREFIX_NEGATIVE[candidate.key].search(text[:candidate.start]))
         suffix = bool(_POSTFIX_NEGATIVE.match(text[candidate.end:]))
         if prefix or suffix:
             if _slot_key(candidate.key, draft[candidate.key]) == _slot_key(candidate.key, candidate.value):

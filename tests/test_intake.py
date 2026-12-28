@@ -14,6 +14,28 @@ class IntakeTest(unittest.TestCase):
         self.fields("बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम।",
                     "हेयरकट", "शुक्रवार", "शाम")
 
+    def test_rejected_service_cannot_replace_the_requested_one(self):
+        for rejection in ("not a facial", "NOT THE FACIAL", "no facial", "not   a   फेशियल"):
+            with self.subTest(rejection=rejection):
+                self.fields("Haircut Friday 5 pm, " + rejection, "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_service_rejection_is_local_to_the_named_service(self):
+        self.fields("Hair spa, not a hair spa, Friday evening", "", "शुक्रवार", "शाम")
+        self.fields("Not a haircut, Friday evening", "", "शुक्रवार", "शाम")
+        self.fields("No, a haircut Friday evening", "हेयरकट", "शुक्रवार", "शाम")
+        self.fields("Not a facial, threading Friday evening", "थ्रेडिंग", "शुक्रवार", "शाम")
+        self.fields("Let me know the facial price, book a haircut", "हेयरकट")
+
+    def test_rejected_slot_with_a_preposition(self):
+        self.fields("Haircut Monday morning, not on Friday evening",
+                    "हेयरकट", "सोमवार", "सुबह")
+        self.fields("Haircut Friday afternoon, not in the morning",
+                    "हेयरकट", "शुक्रवार", "दोपहर")
+        self.fields("Haircut Monday morning, not on Monday morning", "हेयरकट")
+        self.fields("Haircut Friday at 5 pm, not on Friday", "हेयरकट", "", "शाम 5 बजे")
+        self.fields("Not on Monday, haircut on Friday at 5 pm",
+                    "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
     def test_mixed_correction(self):
         self.fields("Hair spa Thursday, actually Friday evening", "हेयर स्पा", "शुक्रवार", "शाम")
 
