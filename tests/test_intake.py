@@ -10,6 +10,140 @@ class IntakeTest(unittest.TestCase):
                          {"service": service, "day": day, "time": time})
         return draft
 
+    def test_service_retraction_after_a_complete_slot(self):
+        for words in ("not a haircut", "not haircut", "not the haircut"):
+            with self.subTest(words=words):
+                self.fields("Haircut Friday 5 pm, " + words, "", "शुक्रवार", "शाम 5 बजे")
+        self.fields("Haircut Friday 5 pm, not a haircut on Monday", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_rejected_option_does_not_hide_an_alternative(self):
+        for rejection in ("not facial Friday evening", "instead of a facial Friday evening",
+                          "no facial Friday evening", ", facial Friday evening nahi"):
+            with self.subTest(rejection=rejection):
+                self.fields(f"Haircut Monday morning ({rejection}) or threading Saturday afternoon")
+                self.fields(f"Haircut Monday morning ({rejection}) or haircut Saturday morning",
+                            "हेयरकट", "", "सुबह")
+
+    def test_retract_matching_service_and_partial_slot(self):
+        self.fields("Haircut Friday, not haircut Friday")
+        self.fields("Haircut 5 pm, not haircut 5 pm")
+        self.fields("Friday haircut, not haircut Friday")
+        self.fields("Haircut Friday, not haircut Saturday", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut Friday, not haircut Friday evening", "हेयरकट", "शुक्रवार")
+        self.fields("Friday haircut evening, not Friday haircut",
+                    "हेयरकट", "शुक्रवार", "शाम")
+
+    def test_withdraw_either_complete_alternative(self):
+        first = "Haircut Monday morning"
+        second = "Facial Friday evening"
+        options = f"{first} or {second}"
+        self.fields(options + ", not haircut Monday morning", "फेशियल", "शुक्रवार", "शाम")
+        self.fields(options + ", not facial Friday evening", "हेयरकट", "सोमवार", "सुबह")
+        self.fields(options + ", not threading Saturday afternoon")
+        self.fields(options + ", not haircut Monday morning, not facial Friday evening")
+
+    def test_withdrawing_an_option_before_a_service_with_an_article(self):
+        for article in ("a", "the"):
+            with self.subTest(article=article):
+                options = f"A haircut on Monday morning or {article} facial on Friday evening"
+                self.fields(options + ", not a haircut on Monday morning", "फेशियल", "शुक्रवार", "शाम")
+                self.fields(options + ", not the facial on Friday evening", "हेयरकट", "सोमवार", "सुबह")
+                self.fields(options + ", not threading Saturday afternoon")
+
+    def test_withdrawing_middle_choice_keeps_the_other_two_as_alternatives(self):
+        start = "Haircut Monday morning or facial Friday evening or "
+        self.fields(start + "threading Saturday afternoon, not facial Friday evening")
+        self.fields(start + "haircut Saturday morning, not facial Friday evening",
+                    "हेयरकट", "", "सुबह")
+
+    def test_withdrawing_last_choice_before_another_alternative(self):
+        start = "Haircut Monday morning or facial Friday evening, not facial Friday evening, or "
+        self.fields(start + "haircut Saturday morning", "हेयरकट", "", "सुबह")
+        self.fields(start + "threading Saturday afternoon")
+
+    def test_withdrawing_adjacent_choices_before_a_new_option(self):
+        choices = "Haircut Monday morning or facial Friday evening or threading Saturday afternoon"
+        for first, second in (("facial Friday evening", "threading Saturday afternoon"),
+                              ("threading Saturday afternoon", "facial Friday evening")):
+            self.fields(f"{choices}, not {first}, not {second}, or haircut Friday morning",
+                        "हेयरकट", "", "सुबह")
+
+    def test_partial_slot_does_not_import_the_rejected_service(self):
+        for option in ("Friday a facial", "a facial on Friday", "Friday haircut", "haircut Friday"):
+            with self.subTest(option=option):
+                self.fields("Haircut Monday morning, not " + option, "हेयरकट", "सोमवार", "सुबह")
+        self.fields("Haircut, not haircut")
+        self.fields("Haircut Monday morning, not Monday facial morning", "हेयरकट", "सोमवार", "सुबह")
+
+    def test_no_rejects_a_service_with_its_own_slot(self):
+        self.fields("Haircut Monday morning, no facial Friday evening",
+                    "हेयरकट", "सोमवार", "सुबह")
+        self.fields("Haircut Monday morning, no, facial Friday evening",
+                    "फेशियल", "शुक्रवार", "शाम")
+        self.fields("Haircut Monday morning, no haircut Monday morning")
+        self.fields("Haircut Monday morning, no facial, actually threading Saturday afternoon",
+                    "थ्रेडिंग", "शनिवार", "दोपहर")
+
+    def test_hindi_rejection_after_a_complete_second_option(self):
+        self.fields("हेयरकट सोमवार सुबह, फेशियल शुक्रवार शाम नहीं",
+                    "हेयरकट", "सोमवार", "सुबह")
+        self.fields("हेयरकट सोमवार सुबह, शाम शुक्रवार फेशियल nahin",
+                    "हेयरकट", "सोमवार", "सुबह")
+        self.fields("हेयरकट सोमवार सुबह, सोमवार सुबह हेयरकट नहीं")
+        self.fields("हेयरकट सोमवार सुबह, फेशियल शुक्रवार शाम",
+                    "फेशियल", "शुक्रवार", "शाम")
+        self.fields("हेयरकट शुक्रवार शाम नहीं", "हेयरकट")
+
+    def test_complete_options_with_pauses(self):
+        self.fields("Haircut, Monday morning, not facial, Friday evening",
+                    "हेयरकट", "सोमवार", "सुबह")
+        self.fields("Haircut Monday morning instead of Friday,facial,evening",
+                    "हेयरकट", "सोमवार", "सुबह")
+        self.fields("Haircut Monday morning, not haircut, Monday, morning")
+
+    def test_withdrawal_of_the_same_complete_appointment(self):
+        self.fields("Haircut Monday morning, not haircut Monday morning")
+        self.fields("Haircut Friday 5 pm, not 5 pm Friday haircut")
+        self.fields("Haircut Friday 5 pm, not facial Friday 5 pm", "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_repeated_rejections_refer_to_the_requested_appointment(self):
+        start = "Haircut Monday morning, not facial Friday evening"
+        self.fields(start + ", not threading Saturday afternoon", "हेयरकट", "सोमवार", "सुबह")
+        self.fields(start + ", not haircut Monday morning")
+        self.fields(start + ", actually threading Saturday afternoon", "थ्रेडिंग", "शनिवार", "दोपहर")
+
+    def test_service_after_replaced_slot(self):
+        for rejected in ("Friday haircut", "haircut Friday", "Friday evening a facial", "6 pm Friday facial", "on Friday the facial"):
+            self.fields("Haircut Monday morning instead of " + rejected, "हेयरकट", "सोमवार", "सुबह")
+        self.fields("Monday morning instead of Friday facial", "फेशियल", "सोमवार", "सुबह")
+        self.fields("Haircut Monday morning instead of Friday, actually facial", "फेशियल", "सोमवार", "सुबह")
+
+    def test_complete_rejected_request_cannot_replace_part_of_the_preferred_one(self):
+        for rejected in ("a facial on Friday evening", "Friday evening facial",
+                         "a facial at 6 pm on Friday", "Friday facial at 6 pm"):
+            for link in ("instead of", ", not"):
+                with self.subTest(rejected=rejected, link=link):
+                    self.fields(f"Haircut Monday morning {link} {rejected}", "हेयरकट", "सोमवार", "सुबह")
+        self.fields("Haircut Monday morning instead of a haircut Friday evening",
+                    "हेयरकट", "सोमवार", "सुबह")
+        self.fields("Haircut Monday morning instead of a facial Friday evening, actually Saturday",
+                    "हेयरकट", "शनिवार", "सुबह")
+
+    def test_instead_of_discards_the_replaced_option(self):
+        for text, service, day, time in (
+            ("Haircut instead of a facial Friday", "हेयरकट", "शुक्रवार", ""),
+            ("Haircut Monday morning instead of Friday evening", "हेयरकट", "सोमवार", "सुबह"),
+            ("Haircut Monday morning instead of 6 pm Friday", "हेयरकट", "सोमवार", "सुबह"),
+            ("Haircut Friday 6 pm instead of 5 pm", "हेयरकट", "शुक्रवार", "शाम 6 बजे"),
+            ("Instead of the haircut, facial Saturday", "फेशियल", "शनिवार", ""),
+            ("Haircut Friday instead of the facial on Saturday", "हेयरकट", "शुक्रवार", ""),
+            ("Haircut Friday 5 pm instead of a facial 6 pm on Monday", "हेयरकट", "शुक्रवार", "शाम 5 बजे"),
+            ("Haircut Friday instead of a facial Friday", "हेयरकट", "शुक्रवार", ""),
+            ("Haircut Monday, Friday instead", "हेयरकट", "शुक्रवार", ""),
+        ):
+            with self.subTest(text=text):
+                self.fields(text, service, day, time)
+
     def test_hindi_late_correction(self):
         self.fields("बाल कटवाना है, गुरुवार नहीं, शुक्रवार शाम।",
                     "हेयरकट", "शुक्रवार", "शाम")
@@ -18,6 +152,20 @@ class IntakeTest(unittest.TestCase):
         for rejection in ("not a facial", "NOT THE FACIAL", "no facial", "not   a   फेशियल"):
             with self.subTest(rejection=rejection):
                 self.fields("Haircut Friday 5 pm, " + rejection, "हेयरकट", "शुक्रवार", "शाम 5 बजे")
+
+    def test_distinct_service_choices_need_clarification(self):
+        for choice in ("Haircut or facial", "Haircut, or a facial", "हेयरकट या फेशियल",
+                       "haircut ya threading ya haircut"):
+            with self.subTest(choice=choice):
+                self.fields(choice + " Friday evening", "", "शुक्रवार", "शाम")
+        self.fields("Haircut Friday or facial Saturday")
+        self.fields("Haircut on Friday or a facial on Saturday")
+        self.fields("Haircut Friday or the facial Saturday")
+        self.fields("Haircut on Friday or a facial Friday", "", "शुक्रवार")
+        self.fields("Haircut Friday, actually a facial Saturday", "फेशियल", "शनिवार")
+        self.fields("Haircut or हेयरकट Friday", "हेयरकट", "शुक्रवार")
+        self.fields("Haircut or facial, actually threading Friday", "थ्रेडिंग", "शुक्रवार")
+        self.fields("Haircut or facial, no facial Friday", "हेयरकट", "शुक्रवार")
 
     def test_service_rejection_is_local_to_the_named_service(self):
         self.fields("Hair spa, not a hair spa, Friday evening", "", "शुक्रवार", "शाम")

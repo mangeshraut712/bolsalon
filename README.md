@@ -27,6 +27,8 @@ Each reviewed field allows 70 Unicode code points. If a pasted correction exceed
 
 ## Scope
 
+In “Haircut Monday morning instead of Friday evening”, the draft keeps Monday morning. The same correction works for services and individual times. In “हेयरकट सोमवार सुबह, फेशियल शुक्रवार शाम नहीं”, the draft keeps the Monday morning haircut.
+
 - In a correction such as “Haircut Friday 5 pm, not a facial”, the draft keeps the haircut. “No facial” and “not the facial” also reject that service. “Monday morning, not on Friday evening” keeps Monday morning.
 - A shared clock suffix in “Friday 5 or 6 pm”, “Friday 5 pm or 6” or “शुक्रवार ५ या ६ बजे” leaves the time blank for clarification. The day stays Friday.
 - [Vosk's small Hindi model](https://alphacephei.com/vosk/models) handles local recognition. The deterministic parser supports a small service vocabulary, weekdays, times and common corrections. Dotted minutes need two digits and a time cue. For example, “5.30 pm” is accepted, while “5.3 pm” and “5:30.45 pm” need clarification. For conflicting cues like “Friday morning at 5 pm”, it keeps Friday and leaves the time blank for review. For alternatives joined by “or”, “या” or “ya” in either day-first or time-first order, it leaves conflicting days or times blank. For example, “Friday or Saturday at 5 pm” keeps 5 pm and leaves the day for review. “5 pm Friday or 5 pm Saturday evening” also keeps 5 pm and leaves the day blank. A matching daypart in “at 5 Friday evening” or “Friday at 5 evening” qualifies the time as 5 pm. “17:30 Friday evening” keeps the 24-hour time. When comparing choices or withdrawing a slot, “17:30” and “5:30 pm” refer to the same time. The draft keeps the first format shared by alternatives. The draft uses रात for 12 am and दोपहर for 12 pm. For 1–3 am it accepts “night” before or after the clock. “Night 1 pm” leaves the time blank for confirmation. For 4–6, “night” alone does not establish AM or PM, so “रात ५ बजे” and “17:00” cannot cancel each other. A compatible spoken label such as “evening 9 pm” is kept and still matches “21:00 evening” or “evening 21:00”. Rejecting a time-first choice such as “५ बजे शुक्रवार को नहीं” rejects both the time and the day. A different appointment that shares only one field stays in the draft. It does not claim general code-switch or dialect accuracy.
@@ -38,6 +40,8 @@ The browser keeps pasted text intact and asks you to shorten an overlong transcr
 The local `/api/draft` endpoint accepts up to 2,000 Unicode code points in
 `text`. The request body is limited to 24,012 bytes to accommodate both UTF-8
 and JSON escapes, including surrogate pairs.
+
+In “Haircut or facial Friday evening”, both services are possible. The draft leaves the service blank and keeps Friday evening for review.
 
 ## Tests
 
